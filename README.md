@@ -58,7 +58,7 @@ a built `sdk/build/<id>.tat` that passes `validate_package`.
 | `sdk/build/` | Emulator runs, screenshots and packed `.tat` files (gitignored) |
 | `sdk/docs/reference/GAME_API.md` | The game API — served to the agent as `tat://api/docs` |
 | `mcp/` | The MCP server, its resources and the self-test |
-| `skills/` | `gyrotron-core`, `gyrotron-build-test`, `gyrotron-ship`, `gyrotron-hw` |
+| `skills/` | `gyrotron-core`, `gyrotron-build-test`, `gyrotron-design`, `gyrotron-prod`, `gyrotron-ship`, `gyrotron-hw` |
 
 Every path a tool takes or returns is relative to the root, and the root is `sdk/`:
 `create_game` writes `games/<id>/`, `build_package` writes `build/<id>.tat`. A relative
@@ -75,6 +75,12 @@ a real watch over USB.
 
 **Resources:** `tat://api/header`, `tat://api/docs`, `tat://constraints`,
 `tat://examples` and `tat://examples/<folder>`.
+
+**Skills:** `gyrotron-core` — the end-to-end workflow and the hard rules;
+`gyrotron-build-test` — the compile-screenshot-fix loop; `gyrotron-design` — the game
+concept as a one-page GDD plus the art and sound documents in `games/<id>/docs/`;
+`gyrotron-prod` — milestones, the scope check, the readiness check; `gyrotron-ship` —
+package, validate, install; `gyrotron-hw` — a real watch over USB.
 
 Game art (sprites, icons, backgrounds) is drawn by hand into `games/<id>/assets/` —
 no image-generation tools ship with this plugin.

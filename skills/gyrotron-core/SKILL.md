@@ -1,7 +1,7 @@
 ---
 name: gyrotron-core
 description: |
-  Use when creating, designing or editing a Gyro-Tron game (.tat package) - e.g.
+  Use when creating or editing a Gyro-Tron game (.tat package) - e.g.
   "make a game for the watch", "add a level to pindrop", "port this idea to
   Gyro-Tron", or any task mentioning tat_api.h, games/<id> or .tat files. Covers the
   end-to-end workflow and the hard rules of the platform.
@@ -19,7 +19,9 @@ running the python tools by hand.
 1. **Design first.** Before code, agree with the user on: the core loop in one sentence,
    the controls (tilt and/or touch; what swipe left and PWR do), win/lose, the visual
    idea for a round dark screen. Sketch what each screen shows. This is the one place to
-   loop with the user - after it, you drive the whole cycle yourself.
+   loop with the user - after it, you drive the whole cycle yourself. If the game has no
+   `docs/GDD.md` yet, use the **gyrotron-design** skill first; a change outside its MVP
+   goes through the **gyrotron-prod** skill.
 2. `create_game(id, name, author, accent)` - a working tilt-game skeleton appears in
    `games/<id>/`: `game.json`, `<id>.c` (compiles, runs, demonstrates tilt + tap + pause
    menu + saves + banner), placeholder icon. The skeleton is `"status": "dev"` in
@@ -32,7 +34,8 @@ running the python tools by hand.
    `compile_game` -> `screenshot` (script) -> look at the PNGs -> fix. Repeat.
 6. Polish: tones for actions, the banner for GAME OVER / LEVEL N, saves for best scores,
    `keep_awake` only while the player is mid-action. Art (sprites, the game icon) is
-   drawn by hand - this plugin ships no image-generation tools.
+   drawn by hand - this plugin ships no image-generation tools. What to draw and which
+   tone belongs to which event is in the game's `docs/ART.md` and `docs/SOUND.md`.
 7. Ship - the **gyrotron-ship** skill owns the end: `build_package`, `validate_package`,
    optional `install_to_watch` and the on-device chain (`gyrotron-hw`) when a watch is
    attached, then a short report.

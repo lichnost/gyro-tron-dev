@@ -13,6 +13,9 @@ instance) rather than skipping silently.
 
 ## Checklist
 
+When the game has a `docs/GDD.md`, the readiness check of the **gyrotron-prod** skill
+runs first.
+
 1. **Self-review the source** against `tat://constraints`: only `tat/tat_api.h` + libc;
    no per-frame allocation; KB state via `api->alloc()`; static screen drawn through dirty
    flags; pause menu + banner are the console's; bold text at scale >= 2; content inside
@@ -47,5 +50,7 @@ instance) rather than skipping silently.
 
 ## If the game ships to others
 
-A `shot.png` (233x233 PNG) in the game folder is picked up by `mktat.py` as the package
-preview the manager app shows before installing. Worth adding for anything shared.
+The package itself carries no preview image - the manager shows only what the catalog
+index holds. The store images live in the firmware repository, under
+`backend/catalog/official/<id>/`: `summary.txt` (one line, at most 64 characters) and
+`shots-N.png` (466x466 - the emulator screenshots). Worth adding for anything shared.

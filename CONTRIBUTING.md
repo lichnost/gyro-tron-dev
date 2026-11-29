@@ -13,7 +13,8 @@ taken from; an issue report should quote it.
 Everything else takes outside PRs:
 
 - `mcp/` — the MCP server, its resources, and `selftest.py`.
-- `skills/` — the four SKILL.md files.
+- `skills/` — the six SKILL.md files, with the design skill's `assets/` templates and
+  `references/` guides beside them.
 - The docs at the repo root.
 
 ## The acceptance gate

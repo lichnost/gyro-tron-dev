@@ -11,8 +11,9 @@ emulator, the packer, the debug client, the reference game `echo` and the docs).
   not by an agent. It is exported from the firmware repository; a hand edit is
   silently overwritten by the next export and hides the real fix. If something in
   `sdk/` looks wrong, say so in the report instead of patching it.
-- `mcp/` and `skills/` are the editable code. The self-test is the acceptance gate:
-  `python mcp/selftest.py` after any change there.
+- `mcp/` and `skills/` are the editable code — the six SKILL.md files, plus the design
+  skill's `assets/` templates and `references/` guides. The self-test is the acceptance
+  gate: `python mcp/selftest.py` after any change there.
 - Everything disposable goes under `sdk/build/` (gitignored): emulator runs,
   screenshots, packed `.tat` files, a scratch game being debugged, throwaway scripts in
   their own `sdk/build/<name>/` directory. Games created by agents live in

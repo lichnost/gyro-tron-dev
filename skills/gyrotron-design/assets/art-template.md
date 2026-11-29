@@ -1,0 +1,82 @@
+# ART: <game name>
+
+The art concept, written before anything is drawn. A person, a script or an external
+tool produces from it alone, so it must be enough on its own. All sizes are targets in
+canvas pixels at the stated scale; the production log at the bottom records actuals.
+
+## Style statement
+One line, 5-7 keywords, then two "it is not" statements.
+*Example: chunky shapes, few colours, warm on cold dark, big silhouettes, arc HUD. It
+is not pixel-realistic; it is not busy.*
+
+## References
+Each with what is borrowed from it: palette, shapes, density.
+
+## Constraints that drive the style
+The circle, the black background, tilt, daylight readability, the canvas scale
+(233x233 at scale 2, 155x155 at scale 3). The numbers are in
+`references/platform-facts.md`.
+
+## Order of reads
+Per object class: silhouette, then one or two colour blocks, then detail or none.
+*Example: the ball reads as a bright disc, then its shaded half, then nothing.*
+
+## Shape, line and detail rules
+Outline policy, line weight, detail ceiling - where detail is allowed and where the
+object stops.
+
+## Palette by role
+One row per role - a role is what a colour is for, not which object owns it. Grayscale
+luminance is `0.299R + 0.587G + 0.114B`; sort by it before looking at hues. Mark each
+role fixed (one index for the whole game) or recoloured (a per-sheet remap); the two
+families must not land close in the palette.
+
+| Role | Hex | Grayscale | Used for | Fixed or recoloured |
+|---|---|---|---|---|
+
+## Scenes
+One row per game state.
+
+| Scene | On screen | The one thing to understand | What carries it | Timing | Sound cue |
+|---|---|---|---|---|---|
+
+## Layer order
+Back to front, by name - what draws over what.
+
+## Safe area
+What sits at the centre, on the ring, on the rim. The chord narrows fast
+(`references/platform-facts.md`); nothing interactive on the bottom rim.
+
+## HUD
+| Element | Place | Size | Colour | States | Overlay or in-world | Console widget or own drawing |
+|---|---|---|---|---|---|---|
+
+## Objects
+One block per class - this is the spec a sheet is drawn from. Only MVP objects get a
+full block; placeholder-only art gets a keyword line and its palette roles.
+
+*ball*, *gate*, *hazard* - one block each:
+- File: `<name>.png` - one file per class, name at most 15 bytes
+- Canvas scale and frame size, frame count, one row of frames
+- States: each marked loop, one-shot or static
+- Facing: one profile, mirrored with `flip_x` - or "none, symmetric"
+- Anchor: the point in the frame that the draw position names
+- Colours: the palette roles used
+- Silhouette: one sentence
+
+## Tiles and backgrounds
+Tile size, tiling rule, count of unique tiles, contrast ceiling, what never appears in
+a background.
+
+## Effects
+One line each: what it looks like, which frames or shapes, how long.
+
+## Icon concept
+One bold subject composed in a circle, high contrast, no thin rings on dark - the
+launcher shows the PNG unmasked, so square corners show. 210x210, at most 4096 bytes.
+
+## Production log
+Actual values as sheets are made, next to the targets.
+
+| File | Target frames | Actual frames | Note |
+|---|---|---|---|

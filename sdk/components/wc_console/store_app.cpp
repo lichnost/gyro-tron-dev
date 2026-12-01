@@ -449,7 +449,7 @@ void StoreApp::draw(Engine &e, Gfx &g)
         if (dirty_) {
             dirty_ = false;
             ui::menuBackground(g);
-            g.textCentered(C, C - 30, "STORE", ui::ACCENT, 4, true);
+            g.textCentered(C, C - 30, "GAMES STORE", ui::ACCENT, 4, true);
             g.textCentered(C, C + 24, "FETCHING", ui::TEXT, 3, true);
         }
         return;
@@ -465,7 +465,7 @@ void StoreApp::draw(Engine &e, Gfx &g)
     if (st_ == St::List) {
         if (full_) {
             ui::menuBackground(g);
-            ui::title(g, stale_ ? "STORE (SAVED)" : "STORE", ui::TITLE_Y, stale_ ? ui::DIM : ui::TEXT);
+            ui::title(g, stale_ ? "GAMES STORE (SAVED)" : "GAMES STORE", ui::TITLE_Y, stale_ ? ui::DIM : ui::TEXT);
             ui::outlineButton(g, ui::buttonRect(0, 1), "BACK");
             list_.invalidate();
             full_ = false;
@@ -543,7 +543,7 @@ void StoreApp::draw(Engine &e, Gfx &g)
         break;
 
     case St::Failed:
-        g.textCentered(C, C - 40, "STORE", ui::DANGER, 3, true);
+            g.textCentered(C, C - 40, "GAMES STORE", ui::DANGER, 3, true);
         g.textCentered(C, C, error_, ui::TEXT, 2, true);
         g.textCentered(C, C + 50, "TAP TO CONTINUE", ui::DIM, 2, true);
         break;

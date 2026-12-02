@@ -20,11 +20,18 @@ named separately.
 The watch is held face up in front of the player. The three rotations, named as in
 aerospace and in the emulator's script words:
 
-| Motion | Emulator word | The hand movement | What the API reads |
+| Motion | Emulator word | The hand movement | What the API delivers |
 | :--- | :--- | :--- | :--- |
-| **Roll** | `turn <deg>` | Turn the watch like a wheel, about an axis through the glass. Right turn positive. | Gravity moves along the screen: `ax` left/right, `ay` up/down. Turn rate `gy`, turn over the frame `ry`. |
-| **Pitch** | `pitch <deg>` | Tip the top edge toward you or away from you. Top toward you positive. | Gravity's share through the glass: `az`. `ay` changes with it. |
-| **Yaw** | `yaw <deg>` | Turn about the vertical axis, the way a head turns, keeping the glass facing you. | Only the gyro: `gz` and the integrated `rz`. Gravity does not move. |
+| **Roll** | `turn <deg>` | Turn the watch like a wheel, about an axis through the glass. Right turn positive. | Gravity moves along the screen: `ax > 0` on a right turn. Turn rate `gz > 0`, turn over the frame `rz > 0`. |
+| **Pitch** | `pitch <deg>` | Tip the top edge toward you or away from you. Top toward you positive. | Gravity's share through the glass: `az > 0` with the top toward you (the glass to the ground), `az < 0` away (glass to the sky). `gx < 0` / `rx < 0` while tipping toward you. `ay` changes with it. |
+| **Yaw** | `yaw <deg>` | Turn about the vertical axis, the way a head turns, keeping the glass facing you. Right turn positive, like roll. | Only the gyro: `gy > 0` on a left turn, and the integrated `ry`. Gravity does not move. |
+
+Those signs are the delivery contract (`components/engine/include/engine/input.h` in the
+firmware, `docs/reference/GAME_API.md`): one convention for the emulator's script words,
+the watch and every game. A game reads its direction from this table and never re-guesses
+a sign; when a built game disagrees with its README, the game is wrong. The look
+diagnostic (`games/aimdiag`) checks the three rows on a real watch and names the failing
+one.
 
 Two facts decide which control a game can use:
 
@@ -92,8 +99,10 @@ hand holding a watch "straight" is rarely plumb.
 
 ### Look
 
-The watch is the player's eyes: yaw turns the view, pitch raises and lowers it, and
-the screen is a window into a world that stays where it is while the player turns.
+The watch is a phone filming with its **back camera**: the view is where the back cover
+faces, opposite to the glass. Yaw turns the view, pitch raises and lowers it, and the
+screen is a window into a world that stays where it is while the player turns. Tip the
+top edge toward you (glass to the ground, back to the sky) and the camera films the sky.
 **Roll is ignored** - a horizon that tilts with the wrist makes the player seasick - so
 a look game runs an orientation filter (gravity corrects pitch and roll absolutely,
 heading is integrated from the gyro) and reads heading and elevation from it. This is
@@ -104,9 +113,9 @@ golden shots that pin them:
 
 - The view azimuth is `wrap360(psi_offset - psi)`: turning right raises the view
   azimuth, because the filter's heading falls on a rightward turn.
-- The aim pitch is the sight line through the glass, `theta = asinf(-vy)`. Top edge
-  away: glass to the sky, aims up, positive. Top edge toward you: glass to the ground,
-  aims down, negative. So emulator `pitch +` shows the ground.
+- The view elevation is the back camera's, `theta = asinf(+vy)`. Top edge toward you:
+  glass to the ground, back to the sky, films the sky, positive. Top edge away: films the
+  ground, negative. So emulator `pitch +` shows the sky.
 
 Full statement: `kits/ambush/docs/SPEC.md` §7.1.
 

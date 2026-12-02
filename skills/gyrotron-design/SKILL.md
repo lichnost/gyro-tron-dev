@@ -13,8 +13,10 @@ the art concept and the sound concept, written into `games/<id>/docs/` before an
 drawn or coded. Art is produced later by a person, a script or an external tool working
 from these documents alone; this plugin ships no image-generation tools. The device is a
 round 466x466 watch read at a glance and steered by tilt:
-`references/platform-facts.md` has the numbers that shape every concept; everything else
-is in `tat://constraints`.
+`references/platform-facts.md` has the numbers that shape every concept;
+`references/motion-glossary.md` has the vocabulary for the controls - wheel, lean, tip,
+stick, look, and where zero is for each - which every document and comment uses as
+written; everything else is in `tat://constraints`.
 
 ## The steps
 

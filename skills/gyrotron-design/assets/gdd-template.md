@@ -18,8 +18,10 @@ What the player does every 30 seconds, including the feedback they get.
 the chime, see the core grow closer.*
 
 ## Controls
-Tilt, touch, swipe left (the console menu), PWR - what each does in this game.
-*Example: tilt steers; tap hops; swipe left pauses; PWR is unused.*
+Motion, touch, swipe left (the console menu), PWR - what each does in this game. Name
+the motion control by its glossary word (`references/motion-glossary.md`: wheel, lean,
+tip, stick, look), the verb it delivers, and for look what anchors the view.
+*Example: lean steers; tap hops; swipe left pauses; PWR is unused.*
 
 ## Win, lose, scoring
 *Example: win by touching the core; lose when the timer ends; score is the time left,

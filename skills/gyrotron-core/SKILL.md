@@ -17,7 +17,9 @@ running the python tools by hand.
 ## The workflow
 
 1. **Design first.** Before code, agree with the user on: the core loop in one sentence,
-   the controls (tilt and/or touch; what swipe left and PWR do), win/lose, the visual
+   the controls (motion by its glossary word - wheel, lean, tip, stick, look, see the
+   design skill's `references/motion-glossary.md` - and/or touch; what swipe left and
+   PWR do), win/lose, the visual
    idea for a round dark screen. Sketch what each screen shows. This is the one place to
    loop with the user - after it, you drive the whole cycle yourself. If the game has no
    `docs/GDD.md` yet, use the **gyrotron-design** skill first; a change outside its MVP

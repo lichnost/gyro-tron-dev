@@ -13,7 +13,7 @@ Three layers, kept apart on purpose:
 | Verb | what the player achieves; the goal in the player's words | steer, aim, push, brake, climb, dive, re-centre |
 
 A verb is never a motion. "Steer" is the player's goal; the control that delivers it is
-named separately - GRAND PRIX steers by the wheel, MARBLE MAZE steers by lean.
+named separately.
 
 ## Motions
 
@@ -46,8 +46,9 @@ gravity directly for a pose the three words cannot reach.
 
 ## Controls
 
-Each control is one mapping from motion to play. A game names the ones it uses in its
-header comment and its GDD.
+Each control is one mapping from motion to play. A game names the ones it uses at the
+top of the Controls section of its README and in its header comment, in the form
+`**Control:** <control>`.
 
 ### Wheel
 
@@ -58,15 +59,14 @@ road is drawn upright and the whole canvas is turned back by the roll with
 real down is while the rest of the screen stays put. Nothing here is relative, so the
 player can pick the watch up at any grip.
 
-A variant is the wheel **as a dial**: roll is read as a stepped angle rather than a
-direction, and the step is counted from where the wrist was a moment ago.
+Two variants change where the wheel counts from, not how it is turned:
 
-- GRAND PRIX - roll steers the car; the road stays level.
-- SKATER GIRLZ - turn right to push, the further the harder; turn left to brake.
-- BREAKOUT - the paddle sits at the real-world bottom; turn to aim it around the rings.
-- TILT-A-TRIS - the pile is fixed to the screen; turn to aim the falling piece.
-- SLEEPY STAR - turn the rings.
-- C-DOGS - a wrist twist steps the aim by octants (dial).
+- **Anchored wheel.** Aim is the roll from an **anchor** captured at start (and again on
+  re-centre), not from real down - the choice when "straight ahead" must be a pose the
+  player chooses, not the floor. It is the one wheel that keeps a reference.
+- **Wheel as a dial.** A turn about the gravity axis - a wheel turn with the watch lying
+  flat - is read as a stepped angle rather than a direction, each step counted from
+  where the wrist was a moment ago.
 
 ### Lean
 
@@ -75,18 +75,13 @@ wherever real down is, on both screen axes (`ax`, `ay`). The screen itself does 
 turn. This is the control that makes the watch feel like a physical board with a ball
 on it, and the one to reach for when the player should think about slopes, not keys.
 
-- MARBLE MAZE - the ball rolls downhill through the labyrinth.
-- PIN DROP - the pinball falls toward real down.
-- SKY JUMP - lean left or right to steer Hopper.
-- C-DOGS - lean to move.
+A lean may be read as a **d-pad** instead of as a slope: the stronger axis past a
+threshold names one of four directions and the amount is ignored.
 
 ### Tip
 
 Pitch alone, on one axis: tip the top edge away for one thing, toward you for the
 opposite. Never direction on the screen - speed, height, a gear, a throttle.
-
-- GRAND PRIX - tip forward for throttle, back to slow.
-- STARFALL - lean back to climb, tip away to dive.
 
 ### Stick
 
@@ -94,9 +89,6 @@ Roll and pitch together as a two-axis stick read from gravity (`ax` against `az`
 one axis for direction, the other for speed or height. Absolute like its parts, so no
 drift and no anchor; the game captures the player's grip once as **level**, because a
 hand holding a watch "straight" is rarely plumb.
-
-- STARFALL - turn to go left and right, lean to climb or dive: the sight is where the
-  stick points, the ship follows the sight.
 
 ### Look
 
@@ -106,10 +98,6 @@ the screen is a window into a world that stays where it is while the player turn
 a look game runs an orientation filter (gravity corrects pitch and roll absolutely,
 heading is integrated from the gyro) and reads heading and elevation from it. This is
 the only control that uses yaw, and so the only one that drifts and must anchor.
-
-- DUCK HUNT - turn the body to scan the 360-degree panorama; steer and return to zoom.
-- HIGH NOON - the same sight, at a street; PWR re-centres on the town.
-- AIM DIAG - the diagnostic the signs below are pinned with.
 
 Look signs are hardware facts, not derivations - do not re-derive them, and keep the
 golden shots that pin them:
@@ -122,6 +110,11 @@ golden shots that pin them:
 
 Full statement: `kits/ambush/docs/SPEC.md` §7.1.
 
+### Touch only
+
+No motion is read; the fingers do everything. A legitimate choice, not a missing
+control - say **touch only** so nobody goes looking for a tilt that is not there.
+
 ## Reference: where zero is
 
 Every control has an answer to "zero relative to what?", and the answer is one of three
@@ -129,8 +122,8 @@ different things that must not be mixed up in a design or a README:
 
 | Word | What it is | Who does it | Controls |
 | :--- | :--- | :--- | :--- |
-| **Level** | The player's grip, captured as the neutral pose. Reads zero while the watch is held the way it was captured. | The game, at start and whenever the grip may have changed (a new life, a re-anchor). | stick, and a lean or tip game that wants a resting pose |
-| **Anchor** (view anchor) | The pose the player is pointing at when the view is set: `psi_offset`, and `theta_ref` where pitch is anchored too. All heading and elevation count from it. | The game, at start, at a calm moment after a break in play, and on an explicit **re-centre** (PWR in the look games). | look |
+| **Level** | The player's grip, captured as the neutral pose. Reads zero while the watch is held the way it was captured. | The game, at start and whenever the grip may have changed (a new life, the menu's recenter). | stick; a lean or tip game that rests on one axis or a chosen pose |
+| **Anchor** | The pose the player is pointing at: for look, `psi_offset`, and `theta_ref` where pitch is anchored too - all heading and elevation count from it; for the anchored wheel, the roll that reads "straight ahead". | The game, at start, at a calm moment after a break in play, and on an explicit **re-centre**. | look, anchored wheel |
 | **Calibration** | The console's own correction of the sensor's zero error and scale. | The console: Settings > CALIBRATE. A game never calibrates and never shows a calibration screen. | all |
 
 A game that stores "wherever you are pointing now" is anchoring, not calibrating. Say
@@ -144,21 +137,23 @@ the game maps each to its control.
 | Verb | Means | Delivered by |
 | :--- | :--- | :--- |
 | **steer** | choose a direction of travel | wheel or lean |
-| **aim** | point the sight at a target | look; stick (STARFALL); dial (C-DOGS) |
+| **aim** | point the sight or the barrel at a target | look; stick; anchored wheel; dial |
 | **look** / **turn the body** | scan the world | look |
-| **push** / **brake** | gain or shed speed by turning | wheel, as in SKATER GIRLZ |
+| **push** / **brake** | gain or shed speed by turning | wheel |
 | **climb** / **dive** | gain or lose height | tip or stick |
-| **re-centre** | make the current pose the anchor | look, on PWR |
+| **re-centre** | make the current pose the anchor | look and the anchored wheel |
 | **twist** | step by one notch | dial |
 
 ## Choosing, in one breath
 
 - Something should roll, slide or fall because of a slope: **lean**.
-- The player should hold a wheel, a board that turns, or rings: **wheel**.
+- The player should hold a wheel, or a board that turns under the wrist: **wheel** -
+  anchored when "straight ahead" is the player's choice rather than the floor.
 - One axis is speed or height: **tip**; both are used: **stick**.
 - The player should find a target by turning around: **look** - and with it an anchor,
   a re-centre action and the pinned signs.
 - Motion that needs yaw for anything else is a look game in disguise.
+- No motion at all: **touch only**.
 
 Whatever the control, the player's SENSITIVITY setting applies: divide whatever the game
 treats as full deflection (`FULL_TILT`, `FULL_PITCH`, a threshold) by

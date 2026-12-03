@@ -13,6 +13,8 @@ line is filled from ART.md and the GDD:
 
 - **Style statement** - the 5-7 keywords verbatim, plus the two "it is not" statements
   as negative instructions.
+- **Canvas scale and resolution** - the circular 466x466 AMOLED screen rendered on an
+  internal virtual canvas (233x233 at scale 2 or 155x155 at scale 3).
 - **Palette by role** - the role table, named by role, not by object ("background dull
   dark blue, player bright yellow, hazards hot orange-red"); hex values may be listed
   for a generator that takes them.
@@ -27,13 +29,17 @@ Fill the brackets; keep the numbered structure - generators follow it better tha
 prose:
 
 ```
-Concept art of a <genre> game as seen on a round smartwatch screen, shown head-on:
-a perfect circle filling the frame on a pure black square background, the corners
-cut away by the circle.
+Concept art of a <genre> game for a smartwatch with a 466x466 round AMOLED screen,
+shown head-on: a perfect 466x466 circle filling the frame on a pure black (#000000)
+square background, the corners cut away by the circular boundary.
 
-STYLE: <the 5-7 style keywords>. Chunky pixel-art look with visibly large pixels
-(one game pixel about 2 screen pixels), crisp edges, no anti-aliasing, no gradients
-unless the style statement asks for them.
+RESOLUTION & CANVAS: Game runs on an internal <233x233 / 155x155> canvas scaled
+to the 466x466 circular screen (scale <2 / 3>). Hard, blocky, integer pixel grid:
+every game pixel is a crisp <2x2 / 3x3> square block. No sub-pixel smoothing, no
+anti-aliasing, no bilinear filtering.
+
+STYLE: <the 5-7 style keywords>. Chunky retro pixel art, crisp edges, strictly flat
+fills, no gradients unless the style statement asks for them.
 It is not <negative statement 1>; it is not <negative statement 2>.
 
 PALETTE: <5-7 colours by role, e.g. "dull dark blue background, bright yellow
@@ -43,27 +49,30 @@ lowest contrast.
 
 SCENE: <one sentence from the Scenes table - what is happening mid-play>.
 Layout: <the key object> at the centre; <secondary elements> around it; HUD
-<Hud elements and placement, e.g. "score as an arc of digits along the top ring">.
+<HUD elements and placement, e.g. "score as an arc of digits along the top ring">.
 Nothing important in the bottom 45 pixels of the circle - the rim narrows there.
 
 MOOD: <what the player should feel, from the GDD>.
 
-Do not show: the watch hardware, a wrist, a hand, any UI outside the round screen,
-text other than <what the 5x7 font may show>, photorealism, 3D rendering, small
-dense detail.
+Do not show: watch hardware, bezel, lugs, wrist, strap, reflections, glass glare,
+UI outside the circular display, text other than <what the 5x7 font may show>,
+photorealism, 3D rendering, high-resolution smooth curves, dense detail.
 ```
 
 ## Constraints the prompt must carry
 
 Every one of these is a way an unconstrained generator ruins the concept:
 
-- **The circle.** The image is a round screen, not a square screenshot decorated with
-  a round bezel: content stops at the inscribed circle, corners are black. Say
-  "perfect circle", not "smartwatch" alone - generators reach for hardware photos.
+- **The round screen and resolution.** The screen is a 466x466 circle inscribed in a
+  square. Content stops cleanly at the circular edge; the area outside is pitch black
+  (#000000). State "perfect 466x466 circle" and explicitly forbid the watch case,
+  bezel, and strap so generators do not generate product photography.
+- **The canvas scale and pixel grid.** The console renders on a 233x233 (scale 2) or
+  155x155 (scale 3) canvas. Specify the exact canvas resolution and integer pixel ratio
+  (e.g., 1 game pixel = 2x2 screen pixels) to force hard, chunky pixels and avoid
+  unrealistic HD detail or blurry anti-aliasing that the console hardware cannot run.
 - **The fixed palette.** Colours are given by role and counted; an extra hue in the
   picture means the concept violates the one-palette rule before a pixel is drawn.
-- **The canvas scale.** "Large visible pixels" keeps the concept honest about what
-  scale 2 or 3 can carry; a smooth illustration promises detail the game cannot ship.
 - **The order of reads.** The player's piece, the next interactive object and the
   score must win at a glance; say what the eye lands on first.
 - **The safe area.** No subject matter on the bottom rim; the chord there is too
@@ -73,8 +82,8 @@ Every one of these is a way an unconstrained generator ruins the concept:
 
 ## Judging the result
 
-The image passes when it agrees with ART.md line by line: the style keywords hold,
-the palette is exactly the roles listed, the scene matches a Scenes row, the HUD sits
-where the HUD table puts it, and the composition reads in grayscale. A beautiful
-image that breaks a constraint is rejected - the documents are the specification, the
-image illustrates them.
+The image passes when it agrees with ART.md line by line: the circular boundary is clean,
+the pixel grid matches the canvas scale, the style keywords hold, the palette is
+exactly the roles listed, the scene matches a Scenes row, the HUD sits where the HUD
+table puts it, and the composition reads in grayscale. A beautiful image that breaks
+a constraint is rejected - the documents are the specification, the image illustrates them.

@@ -167,14 +167,17 @@ The ball mid-hop over an open gate arc, the core glow beneath - one subject, com
 inside the circle on void, no text. 210x210, at most 4096 bytes, PNG with alpha.
 
 ## Concept art prompt
-Concept art of a maze-steering game as seen on a round smartwatch screen, shown
-head-on: a perfect circle filling the frame on a pure black square background, the
-corners cut away by the circle.
+Concept art of a maze-steering game for a smartwatch with a 466x466 round AMOLED screen,
+shown head-on: a perfect 466x466 circle filling the frame on a pure black (#000000)
+square background, the corners cut away by the circular boundary.
+
+RESOLUTION & CANVAS: Game runs on an internal 233x233 canvas scaled to the 466x466
+circular screen (scale 2). Hard, blocky, integer pixel grid: every game pixel is a
+crisp 2x2 square block. No sub-pixel smoothing, no anti-aliasing, no bilinear filtering.
 
 STYLE: chunky shapes, few colours, warm on cold dark, big silhouettes, arc HUD.
-Chunky pixel-art look with visibly large pixels (one game pixel about 2 screen
-pixels), crisp edges, no anti-aliasing, no gradients. It is not pixel-realistic; it
-is not busy.
+Chunky retro pixel art, crisp edges, strictly flat fills, no gradients. It is not
+pixel-realistic; it is not busy.
 
 PALETTE: dull near-black blue background and ring walls (#14161f floor, #20222e
 walls), dark teal corridors (#3d4358), the player a bright yellow ball with an
@@ -193,8 +196,9 @@ circle - the rim narrows there.
 
 MOOD: focused inward pull - one more gap, the core is close.
 
-Do not show: the watch hardware, a wrist, a hand, any UI outside the round screen,
-photorealism, 3D rendering, small dense detail, more than the listed colours.
+Do not show: watch hardware, bezel, lugs, wrist, strap, reflections, glass glare,
+UI outside the circular display, photorealism, 3D rendering, high-resolution smooth
+curves, dense detail, more than the listed colours.
 
 ## Production log
 | File | Target frames | Actual frames | Note |

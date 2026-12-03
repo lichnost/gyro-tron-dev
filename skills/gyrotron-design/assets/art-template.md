@@ -78,7 +78,8 @@ launcher shows the PNG unmasked, so square corners show. 210x210, at most 4096 b
 ## Concept art prompt
 The prompt, assembled from the sections above by `references/concept-art-prompt.md`,
 that an image-generation model turns into one picture: a frozen moment of play on the
-round screen, in this style, with this palette by role.
+round 466x466 AMOLED screen, rendered on the game's internal canvas scale (233x233 or
+155x155), in this style, with this palette by role.
 
 ## Production log
 Actual values as sheets are made, next to the targets.

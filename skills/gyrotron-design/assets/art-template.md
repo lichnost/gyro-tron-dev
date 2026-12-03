@@ -75,6 +75,11 @@ One line each: what it looks like, which frames or shapes, how long.
 One bold subject composed in a circle, high contrast, no thin rings on dark - the
 launcher shows the PNG unmasked, so square corners show. 210x210, at most 4096 bytes.
 
+## Concept art prompt
+The prompt, assembled from the sections above by `references/concept-art-prompt.md`,
+that an image-generation model turns into one picture: a frozen moment of play on the
+round screen, in this style, with this palette by role.
+
 ## Production log
 Actual values as sheets are made, next to the targets.
 

@@ -166,6 +166,36 @@ ball, 120 ms. Win flare: fx + core-pulse, 300 ms.
 The ball mid-hop over an open gate arc, the core glow beneath - one subject, composed
 inside the circle on void, no text. 210x210, at most 4096 bytes, PNG with alpha.
 
+## Concept art prompt
+Concept art of a maze-steering game as seen on a round smartwatch screen, shown
+head-on: a perfect circle filling the frame on a pure black square background, the
+corners cut away by the circle.
+
+STYLE: chunky shapes, few colours, warm on cold dark, big silhouettes, arc HUD.
+Chunky pixel-art look with visibly large pixels (one game pixel about 2 screen
+pixels), crisp edges, no anti-aliasing, no gradients. It is not pixel-realistic; it
+is not busy.
+
+PALETTE: dull near-black blue background and ring walls (#14161f floor, #20222e
+walls), dark teal corridors (#3d4358), the player a bright yellow ball with an
+orange-tinted shaded half (#f4c832), hazards hot orange-red triangles (#ff5a3c), the
+goal a pale mint-green glowing disc (#93ffe1), gap markers dim teal (#2f8f8a),
+timer digits and title near-white (#f6f8ff). Strong value separation; the image
+still reads in grayscale; gameplay objects at the highest contrast, the background
+at the lowest.
+
+SCENE: play, mid-run - the yellow ball inside a ring corridor, steering inward, the
+next ring's gap glowing dim teal ahead, two spike clusters on the current ring, the
+pale core pulsing at the centre, the timer as an arc along the top ring with digits.
+Layout: the core at the centre, the ball on the middle ring toward the lower left,
+the timer arc on the top ring. Nothing important in the bottom 45 pixels of the
+circle - the rim narrows there.
+
+MOOD: focused inward pull - one more gap, the core is close.
+
+Do not show: the watch hardware, a wrist, a hand, any UI outside the round screen,
+photorealism, 3D rendering, small dense detail, more than the listed colours.
+
 ## Production log
 | File | Target frames | Actual frames | Note |
 |---|---|---|---|

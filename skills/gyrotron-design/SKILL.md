@@ -31,11 +31,9 @@ written; everything else is in `tat://constraints`.
 3. **Write the art concept** from `assets/art-template.md` to `games/<id>/docs/ART.md`,
    before anything is drawn. Read `references/art-direction.md` first; open
    `references/scenes-hud-tiles.md` and `references/sprites-and-animation.md` as each
-   topic comes up.
-   When the user wants a concept art image of the gameplay, assemble the prompt for an
-   image-generation model from ART.md with `references/concept-art-prompt.md` - it
-   carries the round screen, the fixed palette and the other constraints the image must
-   show.
+   topic comes up. ART.md always ends with the concept art prompt
+   (`references/concept-art-prompt.md`): the prompt for an image-generation model that
+   draws one frozen moment of the gameplay on the round screen in the game's style.
 4. **Write the sound concept** from `assets/sound-template.md` to
    `games/<id>/docs/SOUND.md`, with `references/sound-design.md`.
 5. **Depth follows the MVP.** Placeholder-only art gets one keyword line and its palette

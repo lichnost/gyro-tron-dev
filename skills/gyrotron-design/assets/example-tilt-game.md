@@ -156,6 +156,56 @@ the bottom rim.
 Everything else in the MVP - rings, core, floor pips - is drawn by script as shapes, no
 sheet.
 
+## Asset prompts
+*ball*
+```
+ball sprite for a maze-steering game, drawn on the watch's internal canvas (233x233 at
+scale 2): every game pixel is a crisp 2x2 block on the 466x466 screen. Hard edges,
+flat fills, no anti-aliasing, no gradients, no shadows, no glow unless noted.
+
+STYLE: chunky shapes, few colours, warm on cold dark, big silhouettes, arc HUD. It is
+not pixel-realistic; it is not busy.
+
+PALETTE: body warm yellow #f4c832, shaded half #d8a41e, outline #3d2f0a.
+
+THE OBJECT: the player's ball. Reads as: a disc, a coin, not a ring. Feels: the one
+warm thing in the cold maze. States: roll (loop), hit (one-shot), idle (static).
+Facing: none, symmetric. Anchor: frame centre. Detail: one highlight dot, then
+nothing.
+
+FORMAT: one centred subject on a transparent background; the sheet is one row of
+equal 16x16 frames, 4 frames.
+```
+
+*spike*
+```
+spike sprite for a maze-steering game, drawn on the watch's internal canvas (233x233
+at scale 2): every game pixel is a crisp 2x2 block on the 466x466 screen. Hard edges,
+flat fills, no anti-aliasing, no gradients, no shadows, no glow unless noted.
+
+STYLE: chunky shapes, few colours, warm on cold dark, big silhouettes, arc HUD. It is
+not pixel-realistic; it is not busy.
+
+PALETTE: body hot orange-red #ff5a3c, dark half #3a120a, warn stripes #e8a830.
+
+THE OBJECT: a floor spike trap. Reads as: three triangles on a base bar. Feels: a
+jagged warning, the only red on the floor. States: in (static), warn (one-shot
+blink), out (static). Facing: one profile, mirrored for the left walls. Anchor:
+bottom centre of the frame. Detail: base bar plain, spikes carry the read.
+
+FORMAT: one centred subject on a transparent background; the sheet is one row of
+equal 16x10 frames, 2 frames.
+```
+
+*icon*
+```
+icon for a maze-steering game, 210x210 PNG with alpha: one bold subject composed
+inside the inscribed circle, transparent corners, no text. The ball mid-hop over an
+open gate arc, the core glow beneath. STYLE: chunky shapes, few colours, warm on
+cold dark, big silhouettes. PALETTE: ball #f4c832, gate-open #2f8f8a, core #93ffe1,
+void black. Feels: the pull of the warm core. At most 4096 bytes when packed.
+```
+
 ## Tiles and backgrounds
 No tile grid: one fixed screen, flat floor tint plus hand-placed pips. Nothing brighter
 than track behind the playable area; pips stay under wall-edge. Never a spike shape or

@@ -70,6 +70,16 @@ full block; placeholder-only art gets a keyword line and its palette roles.
 - Colours: the palette roles used
 - Silhouette: one sentence
 
+## Asset prompts
+One prompt per object class, copied whole into an image generator
+(`references/asset-prompts.md`). Each prompt carries everything itself - the style
+statement verbatim, the object's palette roles with hex, the canvas scale as a pixel
+grid, the silhouette, the states, the facing, the anchor, the format and the feel - so
+nobody assembles it from other sections and a generated sheet can never drift from the
+concept. Placeholder-only art gets no prompt; a prompt is a promise to draw.
+
+*ball*, *spike* - one self-contained block each.
+
 ## Tiles and backgrounds
 Tile size, tiling rule, count of unique tiles, contrast ceiling, what never appears in
 a background.
@@ -82,7 +92,8 @@ it: a flinch, a pop, a bloom.
 One bold subject composed in a circle, high contrast, no thin rings on dark - the
 launcher shows the PNG unmasked, so square corners show. 210x210, at most 4096 bytes.
 The subject is the game's emblem: one shape that is also its mood, legible at a glance
-and alive at thumbnail size.
+and alive at thumbnail size. The icon is an asset too: its self-contained prompt
+follows `references/asset-prompts.md` and stands in the Asset prompts section.
 
 ## Concept art prompt
 The prompt, assembled from the sections above by `references/concept-art-prompt.md`,

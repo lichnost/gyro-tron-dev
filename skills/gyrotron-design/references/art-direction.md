@@ -2,6 +2,13 @@
 
 How a game's look is decided and kept consistent once ART.md exists.
 
+## Words before pixels
+
+The look is decided in words first. A palette role, a silhouette and a scene each get
+their felt name - "the cold of the void", "the warm of the core" - before any hex or
+frame count. A decision that cannot be said vividly cannot be drawn vividly; the
+concept art prompt is only as good as the sentence it is built from.
+
 ## Order of reads
 
 Every object reads in order: silhouette first, then one or two colour blocks, then

@@ -30,6 +30,9 @@ chains little melodies, and the synth never blocks the game loop.
 
 ## Words first
 
-The character in words - "a dull knock", "a bright chime" - is the spec. The starting
-tone in the row is the first thing to try in the emulator, not a law; its numbers map
-onto the `tat_tone_t` fields - wave, f0, f1, ms, volume.
+The character in words - "a dull knock", "a bright chime" - is the spec: how the sound
+feels, not what it is. A metaphor is welcome when it names a feeling ("a coin on
+glass") as long as the phrase stays one breath; a description that only names the wave
+("a long square beep") has not described the sound yet. The starting tone in the row
+is the first thing to try in the emulator, not a law; its numbers map onto the
+`tat_tone_t` fields - wave, f0, f1, ms, volume.

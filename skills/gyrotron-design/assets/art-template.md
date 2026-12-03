@@ -5,12 +5,16 @@ tool produces from it alone, so it must be enough on its own. All sizes are targ
 canvas pixels at the stated scale; the production log at the bottom records actuals.
 
 ## Style statement
-One line, 5-7 keywords, then two "it is not" statements.
+One line, 5-7 sensory keywords - shape, light, temperature, density, mood - then two
+"it is not" statements. Say it as a picture, not a list of techniques: the light, the
+shapes, what the first glance feels like. If it cannot be said in one vivid sentence,
+the style is not decided yet.
 *Example: chunky shapes, few colours, warm on cold dark, big silhouettes, arc HUD. It
 is not pixel-realistic; it is not busy.*
 
 ## References
-Each with what is borrowed from it: palette, shapes, density.
+Each with what is borrowed from it: palette, shapes, density - and the mood it carries
+into this game. One evocative reference is worth a shelf of names.
 
 ## Constraints that drive the style
 The circle, the black background, tilt, daylight readability, the canvas scale
@@ -35,7 +39,9 @@ families must not land close in the palette.
 |---|---|---|---|---|
 
 ## Scenes
-One row per game state.
+One row per game state. Name each state's emotion - the breath before the run, the
+sting of the miss - not only what is on screen; that emotion is what a scene
+illustration must carry.
 
 | Scene | On screen | The one thing to understand | What carries it | Timing | Sound cue |
 |---|---|---|---|---|---|
@@ -69,17 +75,22 @@ Tile size, tiling rule, count of unique tiles, contrast ceiling, what never appe
 a background.
 
 ## Effects
-One line each: what it looks like, which frames or shapes, how long.
+One line each: what it looks like, which frames or shapes, how long - and the feel of
+it: a flinch, a pop, a bloom.
 
 ## Icon concept
 One bold subject composed in a circle, high contrast, no thin rings on dark - the
 launcher shows the PNG unmasked, so square corners show. 210x210, at most 4096 bytes.
+The subject is the game's emblem: one shape that is also its mood, legible at a glance
+and alive at thumbnail size.
 
 ## Concept art prompt
 The prompt, assembled from the sections above by `references/concept-art-prompt.md`,
 that an image-generation model turns into one picture: a frozen moment of play on the
 round 466x466 AMOLED screen, rendered on the game's internal canvas scale (233x233 or
-155x155), in this style, with this palette by role.
+155x155), in this style, with this palette by role, carrying the Feel from the GDD.
+Write it to be felt: the sentences a generator turns into pixels are the same
+sentences that turn a reader's eye into the game.
 
 ## Production log
 Actual values as sheets are made, next to the targets.

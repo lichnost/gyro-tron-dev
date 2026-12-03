@@ -4,8 +4,14 @@ One page. Every section gets filled; each says how big it should be. Decisions, 
 wishlist - anything not written here is not in the game.
 
 ## Pitch
-One sentence: what the player does.
+One sentence: what the player does. Then one more: how it feels - one run's mood in one
+image. A pitch that cannot raise a picture is still a mechanism.
 *Example: Tilt a ball inward through a ring maze to the glowing core at the centre.*
+
+## Feel
+One to three words, then one image: the mood of a single run. This is the MOOD line of
+the concept art prompt, so it must be a feeling a picture can carry.
+*Example: cold void, warm core - one run is a held breath.*
 
 ## Pillars
 3-5, each written as what the player feels, each with a test that can reject a feature.
@@ -13,7 +19,8 @@ One sentence: what the player does.
 hazard that kills without warning fails the test.*
 
 ## Core loop
-What the player does every 30 seconds, including the feedback they get.
+What the player does every 30 seconds, including the feedback they get. Name the arc,
+not just the actions: the calm in, the tension at the gap, the release at the win.
 *Example: Read the next ring, find its gap, steer through, hop the closed segment, hear
 the chime, see the core grow closer.*
 

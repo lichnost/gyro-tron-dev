@@ -13,6 +13,8 @@ line is filled from ART.md and the GDD:
 
 - **Style statement** - the 5-7 keywords verbatim, plus the two "it is not" statements
   as negative instructions.
+- **The feel** - the GDD's Feel section, said as one beat with one sensory detail; the
+  MOOD line is that image, not a summary of the genre.
 - **Canvas scale and resolution** - the circular 466x466 AMOLED screen rendered on an
   internal virtual canvas (233x233 at scale 2 or 155x155 at scale 3).
 - **Palette by role** - the role table, named by role, not by object ("background dull
@@ -52,12 +54,30 @@ Layout: <the key object> at the centre; <secondary elements> around it; HUD
 <HUD elements and placement, e.g. "score as an arc of digits along the top ring">.
 Nothing important in the bottom 45 pixels of the circle - the rim narrows there.
 
-MOOD: <what the player should feel, from the GDD>.
+MOOD: <the GDD's Feel - one beat with one sensory detail, e.g. "cold void, warm core;
+a held breath">.
 
 Do not show: watch hardware, bezel, lugs, wrist, strap, reflections, glass glare,
 UI outside the circular display, text other than <what the 5x7 font may show>,
 photorealism, 3D rendering, high-resolution smooth curves, dense detail.
 ```
+
+## Paint the moment
+
+The prompt is a picture in words before it is a list of facts. A generator turns
+sentences into pixels, so every scene line should say light, temperature and tension,
+not only which objects sit where - "the ball leans inward down the dark corridor, the
+teal gap ahead, the warm core far below". Say what the eye lands on and what it feels:
+the order of reads as an emotion, not a diagram.
+
+Use the style keywords as the grammar of the image. If the style is "warm on cold
+dark", the prompt says heat against cold - the scene is staged as a contrast of
+temperatures, not reported as two hex values. The palette by role names the colours;
+the style keywords name what those colours do to the eye.
+
+If the MOOD line and the SCENE line both read like catalogue copy, the image will be
+correct and lifeless. Rewrite them until at least one raises a picture in the reader's
+head.
 
 ## Constraints the prompt must carry
 
@@ -85,5 +105,7 @@ Every one of these is a way an unconstrained generator ruins the concept:
 The image passes when it agrees with ART.md line by line: the circular boundary is clean,
 the pixel grid matches the canvas scale, the style keywords hold, the palette is
 exactly the roles listed, the scene matches a Scenes row, the HUD sits where the HUD
-table puts it, and the composition reads in grayscale. A beautiful image that breaks
-a constraint is rejected - the documents are the specification, the image illustrates them.
+table puts it, and the composition reads in grayscale. It must also feel like the
+game: a correct but lifeless image fails the mood check even when every constraint is
+met. A beautiful image that breaks a constraint is rejected - the documents are the
+specification, the image illustrates them.

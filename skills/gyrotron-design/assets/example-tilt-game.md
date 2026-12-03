@@ -11,6 +11,9 @@ SOUND.md look like when filled - two minutes of reading.
 ## Pitch
 Tilt a ball inward through a ring maze to the glowing core before the timer runs out.
 
+## Feel
+Cold void, warm core - one run is a held breath.
+
 ## Pillars
 1. "I steer it" - every lost run traces back to an input the player made. Test: a hazard
    that kills without half a second of warning fails.
@@ -113,8 +116,8 @@ middle ring.
 
 | Scene | On screen | The one thing to understand | What carries it | Timing | Sound cue |
 |---|---|---|---|---|---|
-| start | title, the maze faint behind, TILT TO START at the rim | steer the ball to the core | wordmark + core glow at centre | until first tap | none - silence until play |
-| play | maze, ball, timer arc, hit pips | where the next open gap is | gate-open glow, then the ball | until win or lose | gap chime, tick under 10 s |
+| start | title, the maze faint behind, TILT TO START at the rim - the quiet before the run | steer the ball to the core | wordmark + core glow at centre | until first tap | none - silence until play |
+| play | maze, ball, timer arc, hit pips - the pull of the next gap | where the next open gap is | gate-open glow, then the ball | until win or lose | gap chime, tick under 10 s |
 | result | WON or TIME, best, TAP TO RETRY | won or lost | console banner over the dimmed maze | until next tap | win arpeggio or lose thud |
 
 ## Layer order
@@ -194,7 +197,7 @@ Layout: the core at the centre, the ball on the middle ring toward the lower lef
 the timer arc on the top ring. Nothing important in the bottom 45 pixels of the
 circle - the rim narrows there.
 
-MOOD: focused inward pull - one more gap, the core is close.
+MOOD: cold void, warm core - one more gap, the ball leans inward, the core is close.
 
 Do not show: watch hardware, bezel, lugs, wrist, strap, reflections, glass glare,
 UI outside the circular display, photorealism, 3D rendering, high-resolution smooth

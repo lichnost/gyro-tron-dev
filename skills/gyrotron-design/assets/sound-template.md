@@ -22,4 +22,5 @@ and priority says what is dropped when sounds overlap.
 
 Starting tone: wave, f0, f1, ms, volume - the first `tat_tone_t` to try, checked in the
 emulator, not a law. The character in words is the spec; the numbers are where it
-starts.
+starts. Write the character as the sound feels - "a dry tick", "a soft bloom" - not as
+the wave that makes it.

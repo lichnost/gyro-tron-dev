@@ -41,9 +41,9 @@ written; everything else is in `tat://constraints`.
    draws one frozen moment of the gameplay on the round 466x466 screen in the game's
    internal canvas scale and visual style. Describe each section as a picture first and
    a spec second: light, temperature and mood before sizes, so the prompt has imagery
-   to draw from. The Asset prompts section (`references/asset-prompts.md`) carries one
-   self-contained, copy-paste prompt per MVP sheet - never a pointer to another
-   section.
+   to draw from. The Asset prompts section (`references/asset-prompts.md`) registers
+   one prompt file per MVP sheet under `docs/art-prompts/` - the stored final prompt,
+   hand-edited in the file; ART.md never duplicates a prompt text.
 4. **Write the sound concept** from `assets/sound-template.md` to
    `games/<id>/docs/SOUND.md`, with `references/sound-design.md`. The character in words
    says how each sound feels - "a dull knock", not "a square blip".

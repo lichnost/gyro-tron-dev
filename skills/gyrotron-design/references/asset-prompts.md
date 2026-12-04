@@ -1,11 +1,41 @@
 # Asset prompts
 
-One prompt per sheet, written into the ART.md Asset prompts section. A prompt is one
-self-contained block: whoever generates the art copies it whole into an image
-generator and needs nothing else from the document - no "see the style statement", no
-phrase that only points at another section. Self-containment is the point:
-assembling a prompt from scattered sections is how generated sheets drift from the
-concept.
+One prompt file per sheet, stored at `games/<id>/docs/art-prompts/<name>.md` and
+registered in the ART.md Asset prompts section. A prompt is one self-contained block:
+whoever generates the art copies the file whole into an image generator and needs
+nothing else from the document - no "see the style statement", no phrase that only
+points at another section. Self-containment is the point: assembling a prompt from
+scattered sections is how generated sheets drift from the concept.
+
+## Where a prompt lives
+
+`games/<id>/docs/art-prompts/<name>.md` - one file per sheet, the only copy of that
+prompt. The ART.md Asset prompts section is a registry of these files; a file is
+hand-edited in place and never duplicated into ART.md, so the two cannot drift. A
+file has three parts:
+
+- The prompt block - the final prompt, self-contained, copied whole to generate.
+- A generation log - one row per run: date, sheet, generator, seed, and which prompt
+  fed it (the current block, or a snapshot below).
+- Prompt snapshots - the verbatim text of any earlier prompt that generated a sheet,
+  stored under its date, so a used prompt is never lost when the block changes.
+
+The file skeleton:
+
+````
+# Final prompt: <name>
+
+<prompt block>
+
+## Generation log
+| Date | Sheet | Generator | Seed | Prompt used |
+|---|---|---|---|---|
+| <date> | <name>.png | <generator> | <seed> | current block |
+
+## Prompt snapshots
+### <date> - <what changed since>
+<verbatim earlier prompt>
+````
 
 ## What a prompt must carry
 
@@ -62,4 +92,5 @@ passes when: the silhouette agrees with the object's spec, the colours come from
 listed roles only, the pixel grid is the game's scale, and the feel phrase still
 survives on the sprite. Everything the spec says and the prompt does not carry is a
 missing fact in the prompt, not a generator's fault - a prompt that needs the rest of
-the document has already failed.
+the document has already failed. Every run that keeps a sheet is recorded in the
+file's generation log; a sheet whose prompt text is not stored did not happen.

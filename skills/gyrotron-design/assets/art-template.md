@@ -71,14 +71,17 @@ full block; placeholder-only art gets a keyword line and its palette roles.
 - Silhouette: one sentence
 
 ## Asset prompts
-One prompt per object class, copied whole into an image generator
-(`references/asset-prompts.md`). Each prompt carries everything itself - the style
-statement verbatim, the object's palette roles with hex, the canvas scale as a pixel
-grid, the silhouette, the states, the facing, the anchor, the format and the feel - so
-nobody assembles it from other sections and a generated sheet can never drift from the
-concept. Placeholder-only art gets no prompt; a prompt is a promise to draw.
+One prompt file per sheet, kept under `docs/art-prompts/` beside this document and
+listed here as a registry - the file is the only copy of a prompt, hand-edited in the
+file, never duplicated into ART.md so the two cannot drift. Each file carries the
+self-contained block (style, palette with hex, canvas, silhouette, states, facing,
+anchor, format, feel - `references/asset-prompts.md`), a generation log that records
+every run - date, sheet, generator, seed and the prompt that actually fed it - and
+verbatim snapshots of any earlier prompt that generated a sheet. Copy the file whole
+into an image generator; placeholder-only art gets no file - a prompt is a promise to
+draw.
 
-*ball*, *spike* - one self-contained block each.
+- `docs/art-prompts/<name>.md` - one per sheet: ball, spike, and the icon
 
 ## Tiles and backgrounds
 Tile size, tiling rule, count of unique tiles, contrast ceiling, what never appears in
@@ -92,8 +95,8 @@ it: a flinch, a pop, a bloom.
 One bold subject composed in a circle, high contrast, no thin rings on dark - the
 launcher shows the PNG unmasked, so square corners show. 210x210, at most 4096 bytes.
 The subject is the game's emblem: one shape that is also its mood, legible at a glance
-and alive at thumbnail size. The icon is an asset too: its self-contained prompt
-follows `references/asset-prompts.md` and stands in the Asset prompts section.
+and alive at thumbnail size. The icon is an asset too: its prompt file lives in
+`docs/art-prompts/icon.md` and stands in the Asset prompts registry.
 
 ## Concept art prompt
 The prompt, assembled from the sections above by `references/concept-art-prompt.md`,
@@ -104,7 +107,8 @@ Write it to be felt: the sentences a generator turns into pixels are the same
 sentences that turn a reader's eye into the game.
 
 ## Production log
-Actual values as sheets are made, next to the targets.
+Actual values as sheets are made, next to the targets. The Final prompt column names
+the file whose block generated the sheet.
 
-| File | Target frames | Actual frames | Note |
+| File | Target frames | Actual frames | Final prompt | Note |
 |---|---|---|---|

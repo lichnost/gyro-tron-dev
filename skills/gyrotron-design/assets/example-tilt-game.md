@@ -157,8 +157,18 @@ Everything else in the MVP - rings, core, floor pips - is drawn by script as sha
 sheet.
 
 ## Asset prompts
-*ball*
-```
+One prompt file per sheet in `docs/art-prompts/`, listed here as the registry; the
+files are the prompts, this section never duplicates them.
+
+- `docs/art-prompts/ball.md`
+- `docs/art-prompts/spike.md`
+- `docs/art-prompts/icon.md`
+
+`docs/art-prompts/ball.md` before the first generate:
+
+````
+# Final prompt: ball
+
 ball sprite for a maze-steering game, drawn on the watch's internal canvas (233x233 at
 scale 2): every game pixel is a crisp 2x2 block on the 466x466 screen. Hard edges,
 flat fills, no anti-aliasing, no gradients, no shadows, no glow unless noted.
@@ -175,36 +185,12 @@ nothing.
 
 FORMAT: one centred subject on a transparent background; the sheet is one row of
 equal 16x16 frames, 4 frames.
-```
 
-*spike*
-```
-spike sprite for a maze-steering game, drawn on the watch's internal canvas (233x233
-at scale 2): every game pixel is a crisp 2x2 block on the 466x466 screen. Hard edges,
-flat fills, no anti-aliasing, no gradients, no shadows, no glow unless noted.
-
-STYLE: chunky shapes, few colours, warm on cold dark, big silhouettes, arc HUD. It is
-not pixel-realistic; it is not busy.
-
-PALETTE: body hot orange-red #ff5a3c, dark half #3a120a, warn stripes #e8a830.
-
-THE OBJECT: a floor spike trap. Reads as: three triangles on a base bar. Feels: a
-jagged warning, the only red on the floor. States: in (static), warn (one-shot
-blink), out (static). Facing: one profile, mirrored for the left walls. Anchor:
-bottom centre of the frame. Detail: base bar plain, spikes carry the read.
-
-FORMAT: one centred subject on a transparent background; the sheet is one row of
-equal 16x10 frames, 2 frames.
-```
-
-*icon*
-```
-icon for a maze-steering game, 210x210 PNG with alpha: one bold subject composed
-inside the inscribed circle, transparent corners, no text. The ball mid-hop over an
-open gate arc, the core glow beneath. STYLE: chunky shapes, few colours, warm on
-cold dark, big silhouettes. PALETTE: ball #f4c832, gate-open #2f8f8a, core #93ffe1,
-void black. Feels: the pull of the warm core. At most 4096 bytes when packed.
-```
+## Generation log
+| Date | Sheet | Generator | Seed | Prompt used |
+|---|---|---|---|---|
+| - | ball.png | - | - | current block |
+````
 
 ## Tiles and backgrounds
 No tile grid: one fixed screen, flat floor tint plus hand-placed pips. Nothing brighter
@@ -254,10 +240,10 @@ UI outside the circular display, photorealism, 3D rendering, high-resolution smo
 curves, dense detail, more than the listed colours.
 
 ## Production log
-| File | Target frames | Actual frames | Note |
-|---|---|---|---|
-| ball.png | 4 | - | not drawn yet |
-| spike.png | 2 | - | not drawn yet |
+| File | Target frames | Actual frames | Final prompt | Note |
+|---|---|---|---|---|
+| ball.png | 4 | - | docs/art-prompts/ball.md | not drawn yet |
+| spike.png | 2 | - | docs/art-prompts/spike.md | not drawn yet |
 
 ---
 

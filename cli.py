@@ -1,15 +1,15 @@
 """Gyro-Tron dev - the toolkit on the command line.
 
 The plugin manifest registers only the skills: every tool call costs context on
-every turn, and the workflow lives in the SKILL.md files anyway. This script is
-the tool surface for an agent (or a human) without the MCP server - the same
-operations, the same arguments, one JSON result printed to stdout. It reuses
-mcp/server.py directly, so there is exactly one implementation of each step.
+every turn, and the workflow lives in the SKILL.md files anyway. This script is the
+tool surface for an agent (or a human) - the same operations, the same arguments,
+one JSON result printed to stdout. The implementations live in toolkit.py beside it,
+so each step exists in exactly one place.
 
-The root is found the same way the server finds it: walking up from the working
-directory (marker: tools/mktat.py plus components/tat_api), GYROTRON_ROOT wins,
-and with no firmware tree above, this clone's sdk/ is the root. All paths are
-relative to that root.
+The root is found the same way every tool here finds it: walking up from the working
+directory (marker: tools/mktat.py plus components/tat_api), GYROTRON_ROOT wins, and
+with no firmware tree above, this clone's sdk/ is the root. All paths are relative to
+that root.
 """
 
 import argparse
@@ -17,8 +17,8 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mcp"))
-import server  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import toolkit  # noqa: E402
 
 
 def build_parser():
@@ -85,20 +85,20 @@ def build_parser():
 def main():
     a = vars(build_parser().parse_args())
     cmd = a.pop("cmd")
-    server.find_root()
+    toolkit.find_root()
     if cmd == "constraints":
-        text, _ = server.read_resource("tat://constraints")
-        print(text)
+        print(toolkit.constraints_text())
         return
-    out = server.dispatch_tool({
-        "new": "create_game", "list": "list_games", "compile": "compile_game",
-        "shot": "screenshot", "build": "build_package", "validate": "validate_package",
-        "install": "install_to_watch", "log": "get_log", "watch": "watch_control",
-    }[cmd], a)
-    env = out.get("env")
-    if env:  # the tool takes a dict; the CLI takes K=V words
-        out["env"] = dict(kv.split("=", 1) for kv in env)
-    print(json.dumps(out, indent=2, ensure_ascii=False))
+    if a.get("env"):  # the CLI takes K=V words; the implementation takes a dict
+        a["env"] = dict(kv.split("=", 1) for kv in a["env"])
+    run = {
+        "new": toolkit.create_game, "list": toolkit.list_games,
+        "compile": toolkit.compile_game, "shot": toolkit.screenshot,
+        "build": toolkit.build_package, "validate": toolkit.validate_package,
+        "install": toolkit.install_to_watch, "log": toolkit.get_log,
+        "watch": toolkit.watch_control,
+    }[cmd]
+    print(json.dumps(run(a), indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

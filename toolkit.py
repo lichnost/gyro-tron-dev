@@ -1,14 +1,15 @@
-"""Gyro-Tron dev - an MCP server for end-to-end .tat game development.
+"""Gyro-Tron dev - what each cli.py command does.
 
-Runs over stdio (newline-delimited JSON-RPC, the MCP framing) and wraps the repo's own
-toolchain: the emulator (compile + deterministic screenshots), mktat.py (packaging) and
-the manager/tatlink for installing to a watch. Standard library only; Pillow is needed
-just for the placeholder icon that create_game generates.
+The CLI is the tool surface; this module is the one implementation of every step:
+the emulator (compile + deterministic screenshots), mktat.py packaging, the
+manager/tatlink install path and the .tat validator. Standard library only; Pillow
+is needed just for the placeholder icon create_game generates.
 
-The repo root is found by walking up from the working directory (marker: tools/mktat.py
-plus components/tat_api), or set GYROTRON_ROOT to point at the clone directly. When no
-root is above, this plugin's own sdk/ is the root: the standalone install carries the
-whole toolchain with it. All paths the tools take and return are relative to the root.
+The repo root is found by walking up from the working directory (marker:
+tools/mktat.py plus components/tat_api), or set GYROTRON_ROOT to point at the clone
+directly. When no root is above, this plugin's own sdk/ is the root: the standalone
+install carries the whole toolchain with it. All paths the commands take and return
+are relative to the root.
 """
 
 import json
@@ -18,14 +19,9 @@ import shutil
 import subprocess
 import sys
 import time
-import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tatref
-
-SERVER_NAME = "gyro-tron-dev"
-SERVER_VERSION = "0.13.0"
-PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 ROOT = os.environ.get("GYROTRON_ROOT") or ""
 EMU_SPECIAL = ("@boot", "@power", "@hold", "@home", "@update")
@@ -51,7 +47,7 @@ def find_root():
         if parent == d:
             break
         d = parent
-    sdk = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sdk")
+    sdk = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sdk")
     if os.path.isfile(os.path.join(sdk, "tools", "mktat.py")):
         ROOT = sdk
     return ROOT
@@ -209,7 +205,7 @@ def find_xtensa_gcc():
     return None
 
 
-# ---------------------------------------------------------------- tool implementations
+# ---------------------------------------------------------------- the commands
 
 def game_json_path(game_id):
     return p("games", game_id, "game.json")
@@ -223,7 +219,7 @@ def read_game_json(game_id):
         return None
 
 
-def tool_create_game(a):
+def create_game(a):
     gid = a["id"]
     name = a["name"]
     author = a["author"]
@@ -306,7 +302,7 @@ def write_placeholder_icon(path, accent):
     return {"path": path.replace("\\", "/"), "bytes": size, "note": "placeholder - replace with real art"}
 
 
-def tool_list_games(_a=None):
+def list_games(_a=None):
     if not ROOT:
         return {"error": no_root_msg()}
     games = []
@@ -333,8 +329,8 @@ def tool_list_games(_a=None):
 
 
 def no_root_msg():
-    return ("Gyro-Tron repo root not found from the working directory. Set GYROTRON_ROOT "
-            "in the MCP server config to the clone's path.")
+    return ("Gyro-Tron repo root not found from the working directory. "
+            "Set GYROTRON_ROOT to the clone's path.")
 
 
 def check_game_id(gid):
@@ -345,7 +341,7 @@ def check_game_id(gid):
     return None
 
 
-def tool_compile_game(a):
+def compile_game(a):
     gid = a["game_id"]
     if gid not in EMU_SPECIAL and (err := check_game_id(gid)):
         return {"error": err}
@@ -363,7 +359,7 @@ def tool_compile_game(a):
     return out
 
 
-def tool_build_package(a):
+def build_package(a):
     gid = a["game_id"]
     if err := check_game_id(gid):
         return {"error": err}
@@ -387,7 +383,7 @@ def tool_build_package(a):
            "stdout": r["stdout"], "stderr": r["stderr"]}
     if out["ok"] and os.path.isfile(out_path):
         out["bytes"] = os.path.getsize(out_path)
-        out["validation"] = tool_validate_package({"path": out_path})
+        out["validation"] = validate_package({"path": out_path})
     elif not find_xtensa_gcc():
         out["hint"] = ("The xtensa toolchain was not found. mktat.py looks in "
                        "C:\\Espressif\\tools\\xtensa-esp-elf and ~/.espressif; --gcc overrides. "
@@ -426,7 +422,7 @@ def golden_compare(shot_path, golden_path, tol=0):
     return rep
 
 
-def tool_screenshot(a):
+def screenshot(a):
     gid = a["game_id"]
     script = a["script"]
     if gid not in EMU_SPECIAL and (err := check_game_id(gid)):
@@ -521,7 +517,7 @@ def _tatpkg():
     """The container's shared parse/sign module - beside tools/tatpkg.py in the
     exported SDK, beside the backend tools in the firmware tree (the rule mktat.py
     uses), so this validator and the packer cannot drift apart. Imported lazily:
-    ROOT is only resolved once a tool call needs it."""
+    ROOT is only resolved once a command needs it."""
     global _tatpkg_mod
     if _tatpkg_mod is None:
         candidates = [p("tools"), p("backend", "tools")]
@@ -536,7 +532,7 @@ def _tatpkg():
     return _tatpkg_mod
 
 
-def tool_validate_package(a):
+def validate_package(a):
     path = a["path"]
     # A relative path means "under the root" (build/<id>.tat is where mktat writes),
     # not under the agent's cwd - which need not be the root at all.
@@ -600,13 +596,13 @@ def _watch_diagnostics():
     return diag
 
 
-def tool_install_to_watch(a):
+def install_to_watch(a):
     path = a["path"]
     if not os.path.isabs(path):
         path = os.path.join(ROOT, path)
     if not os.path.isfile(path):
         return {"error": f"no such file: {path}"}
-    v = tool_validate_package({"path": path})
+    v = validate_package({"path": path})
     if not v.get("ok", False):
         return {"error": "package failed validation; fix before installing", "validation": v}
 
@@ -644,11 +640,11 @@ def hw_debug(*args, timeout=120):
     return {"ok": r["returncode"] == 0, "stdout": r["stdout"], "stderr": r["stderr"]}
 
 
-def tool_get_log(a):
+def get_log(a):
     return hw_debug(*(["--port", a["port"]] if a.get("port") else []), "--log")
 
 
-def tool_watch_control(a):
+def watch_control(a):
     """Everything between install and read-log goes through hw_debug.py - one driver for
     the real watch, not a second one here. It runs rescan, launch, shot, script, reboot."""
     args = []
@@ -670,313 +666,19 @@ def tool_watch_control(a):
     return hw_debug(*(["--port", a["port"]] if a.get("port") else []), *args, timeout=300)
 
 
-TOOLS = [
-    {
-        "name": "get_log",
-        "description": ("Read the tail of a connected watch's log over USB (hw_debug.py --log). "
-                        "The fastest way to see what the real hardware is saying."),
-        "inputSchema": {"type": "object",
-                        "properties": {"port": {"type": "string", "description": "default: auto-detect"}}},
-    },
-    {
-        "name": "watch_control",
-        "description": ("Drive a connected watch over USB: rescan the games folder, launch a game "
-                        "by id, take a screenshot, run a script (tap/hold/swipe/btn/tilt/app <id>/"
-                        "shot/waitpx/waitlog), reboot, or capture raw serial after one input "
-                        "(log lines, panics) - in that order. rescan and reboot need firmware "
-                        "that has those control words."),
-        "inputSchema": {"type": "object",
-                        "properties": {
-                            "port": {"type": "string", "description": "default: auto-detect"},
-                            "rescan": {"type": "boolean"},
-                            "game": {"type": "string", "description": "game id, resolved at launch"},
-                            "shot": {"type": "string", "description": "PNG path to write"},
-                            "script": {"type": "string"},
-                            "reboot": {"type": "boolean"},
-                            "serial": {"type": "string", "description": "input to send (e.g. \"app=3\") or \"\" for none, then print raw serial"},
-                            "seconds": {"type": "number", "description": "how long --serial listens (default 20)"},
-                        }},
-    },
-    {
-        "name": "create_game",
-        "description": ("Create a new Gyro-Tron game skeleton at games/<id>/ in the repo: "
-                        "game.json, <id>.c (a working tilt-game template against tat_api.h) and a "
-                        "210x210 placeholder icon.png. The template compiles and runs as-is."),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "id": {"type": "string", "description": "package id: lowercase [a-z0-9_], starts with a letter, max 15 chars; also the save namespace"},
-                "name": {"type": "string", "description": "launcher name, max 23 chars, conventionally ALL CAPS"},
-                "author": {"type": "string", "description": "author shown in the manager app, max 23 chars"},
-                "accent": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 255},
-                           "description": "[r,g,b] launcher accent colour", "default": [60, 220, 120]},
-            },
-            "required": ["id", "name", "author"],
-        },
-    },
-    {
-        "name": "list_games",
-        "description": ("List the games in the repo's games/ folder with their ids, versions, "
-                        "maturity status (\"dev\" games are excluded from bulk build/install "
-                        "sweeps - only an explicit pack or install by id touches them) and "
-                        "source sizes, plus what the local toolchain can do."),
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-    {
-        "name": "compile_game",
-        "description": ("Compile a game by building it into the PC emulator (emu.py build): the "
-                        "game's real C against the firmware's own canvas/font/API host. Fastest "
-                        "honest build check; does not need the xtensa toolchain."),
-        "inputSchema": {"type": "object",
-                        "properties": {"game_id": {"type": "string"}},
-                        "required": ["game_id"]},
-    },
-    {
-        "name": "build_package",
-        "description": ("Pack a game into build/<id>.tat with tools/mktat.py (needs the xtensa "
-                        "toolchain) and validate the result. The link is checked against the "
-                        "loader's frozen export list - a call outside it fails the pack here "
-                        "instead of failing to load on the watch. Optional --skin folder swaps "
-                        "the game's art at pack time."),
-        "inputSchema": {"type": "object",
-                        "properties": {"game_id": {"type": "string"},
-                                       "skin": {"type": "string", "description": "optional skin folder passed to mktat --skin"}},
-                        "required": ["game_id"]},
-    },
-    {
-        "name": "screenshot",
-        "description": ("Run a game (or a console screen: @boot @power @hold @home @update) in the "
-                        "headless deterministic emulator and capture screenshots from a script. "
-                        "Same script + seed = same pixels. Look at the returned PNG paths yourself "
-                        "(you have vision). Script steps, ;-separated: wait <s>, tap <x> <y>, "
-                        "touch/release <x> <y>, swipe <x0> <y0> <x1> <y1> [s], turn <deg>, "
-                        "pitch <deg> (+ is looking down), yaw <deg>, tilt <ax> <ay> <az>, "
-                        "button b [s], hold b, letgo, shot <file.png>, sheet <file.png>, "
-                        "wait_pixel <x> <y> <#hex> [tol] [timeout_s] (run frames until the pixel "
-                        "matches - robust scripts instead of hardcoded waits), "
-                        "wait_log \"<regex>\" [timeout_s] (until the game's own log line shows). "
-                        "defines builds the game with preprocessor symbols - a game's own "
-                        "telemetry/autopilot switches (e.g. DH_DEBUG), surfaced in the log. "
-                        "golden=true compares every shot against its golden PNG under "
-                        "games/<id>/tests/golden/ (update_golden=true re-baselines), so a "
-                        "regression is an assertion instead of an eyeball. Screen is 466x466."),
-        "inputSchema": {"type": "object",
-                        "properties": {
-                            "game_id": {"type": "string"},
-                            "script": {"type": "string", "description": "e.g. \"wait 0.5; tap 233 233; wait 2; shot menu.png\""},
-                            "out_dir": {"type": "string", "description": "default build/emu/<game>"},
-                            "seed": {"type": "integer"},
-                            "fresh": {"type": "boolean", "description": "forget saved scores first"},
-                            "env": {"type": "object", "description": "extra env vars, e.g. EMU_BATTERY, EMU_CHARGING, EMU_USB, EMU_OTA"},
-                            "defines": {"type": "array", "items": {"type": "string"},
-                                        "description": "preprocessor symbols to build the game with (repeatable --define), e.g. ['DH_DEBUG', 'DH_AUTOPLAY'] - the game's own telemetry/autopilot switches, visible in the returned log"},
-                            "golden": {"description": "true = compare each shot against games/<id>/tests/golden/<name>.png; or a string = a custom golden directory", "anyOf": [{"type": "boolean"}, {"type": "string"}]},
-                            "update_golden": {"type": "boolean", "description": "write the captured shots as the goldens instead of comparing (re-baseline after an intended change)"},
-                            "golden_tol": {"type": "integer", "default": 0, "description": "per-channel pixel tolerance for the golden comparison; 0 (the default) means exact - the emulator is deterministic"},
-                        },
-                        "required": ["game_id", "script"]},
-    },
-    {
-        "name": "validate_package",
-        "description": ("Validate a .tat package: magic, header CRC, section CRCs, api version "
-                        "against this repo's tat_api.h, icon size/dimensions. Run before installing."),
-        "inputSchema": {"type": "object",
-                        "properties": {"path": {"type": "string"}},
-                        "required": ["path"]},
-    },
-    {
-        "name": "install_to_watch",
-        "description": ("Install a .tat onto a connected watch via gyrotron-manager (or dotnet "
-                        "run). Validates first. Without a manager or a watch it explains the "
-                        "manual route instead of failing silently."),
-        "inputSchema": {"type": "object",
-                        "properties": {"path": {"type": "string"}},
-                        "required": ["path"]},
-    },
-]
-
-RESOURCES = [
-    {"uri": "tat://api/header", "name": "tat_api.h", "mimeType": "text/plain",
-     "description": "The real game API header - the contract, the truth. Read this before writing code."},
-    {"uri": "tat://api/docs", "name": "GAME_API.md", "mimeType": "text/markdown",
-     "description": "Full design spec: packages, the ABI, the USB link, porting notes."},
-    {"uri": "tat://constraints", "name": "Constraints digest", "mimeType": "text/markdown",
-     "description": "The hard rules: round screen, palette canvas, plain C, memory rules, icon limits, shared UX."},
-    {"uri": "tat://examples", "name": "Examples index", "mimeType": "text/markdown",
-     "description": "The games in this repo, with sizes - pick one to read."},
-]
-
-RESOURCE_TEMPLATES = [
-    {"uriTemplate": "tat://examples/{id}", "name": "Game source", "mimeType": "text/plain",
-     "description": "A game's full .c source followed by its game.json."}]
-
-
-def read_resource(uri):
-    if uri == "tat://constraints":
-        text = tatref.CONSTRAINTS_MD
-        exp = export_list()
-        # A missing exports.c must not leave the placeholder in front of an agent.
-        text = text.replace("__EXPORT_LIST__",
-                            ", ".join(exp) if exp else
-                            "the float maths, the string/memory functions, snprintf, abs/labs")
-        return text, "text/markdown"
-    if not ROOT:
-        raise RuntimeError(no_root_msg())
-    if uri == "tat://api/header":
-        return _read(p("components", "tat_api", "include", "tat", "tat_api.h")), "text/plain"
-    if uri == "tat://api/docs":
-        text = _read(p("docs", "reference", "GAME_API.md"))
-        drift = api_doc_drift()
-        if drift and drift["doc_only"]:
-            # The doc is a design spec and runs ahead of the header; duckhunt wrote
-            # sheet_free calls against it that the watch would have refused. Say so
-            # where the agent is looking, not only in the selftest.
-            text = ("> NOTE: this is the DESIGN SPEC - it also documents members the "
-                    f"current header does not ship: {', '.join(drift['doc_only'])}. "
-                    "tat://api/header is the truth a game must compile against.\n\n") + text
-        return text, "text/markdown"
-    if uri == "tat://examples":
-        games = tool_list_games().get("games", [])
-        lines = ["Games in this repo (ask for tat://examples/<folder> to read one):", ""]
-        for g in games:
-            lines.append(f"- {g['folder']:<14} {g['name'] or '':<16} {g['source_lines']:>5} lines"
-                         f"  api {g['api']}{'  assets' if g['has_assets'] else ''}")
-        lines += ["", "games/echo is the reference game - start there."]
-        return "\n".join(lines), "text/markdown"
-    m = re.fullmatch(r"tat://examples/([a-z0-9_@]+)", uri)
-    if m:
-        gid = m.group(1)
-        gdir = p("games", gid)
-        if not os.path.isdir(gdir):
-            raise RuntimeError(f"no game games/{gid}")
-        c_files = sorted(f for f in os.listdir(gdir) if f.endswith(".c"))
-        parts = [f"===== games/{gid}/{f} =====\n\n" + _read(os.path.join(gdir, f)) for f in c_files]
-        js = read_game_json(gid)
-        if js:
-            parts.append(f"===== games/{gid}/game.json =====\n\n" + json.dumps(js, indent=2))
-        return "\n\n".join(parts), "text/plain"
-    raise RuntimeError(f"unknown resource: {uri}")
+def constraints_text():
+    """The platform's hard rules, digested for an agent - printed by `cli.py constraints`.
+    The export-list placeholder is filled from the loader's export table at read time:
+    the one list here that grows as games need more."""
+    text = tatref.CONSTRAINTS_MD
+    exp = export_list()
+    # A missing exports.c must not leave the placeholder in front of an agent.
+    text = text.replace("__EXPORT_LIST__",
+                        ", ".join(exp) if exp else
+                        "the float maths, the string/memory functions, snprintf, abs/labs")
+    return text
 
 
 def _read(path):
     with open(path, encoding="utf-8", errors="replace") as f:
         return f.read()
-
-
-def dispatch_tool(name, args):
-    if not ROOT and name != "list_games":
-        return {"error": no_root_msg()}
-    impl = {
-        "create_game": tool_create_game,
-        "list_games": tool_list_games,
-        "compile_game": tool_compile_game,
-        "build_package": tool_build_package,
-        "screenshot": tool_screenshot,
-        "validate_package": tool_validate_package,
-        "install_to_watch": tool_install_to_watch,
-        "get_log": tool_get_log,
-        "watch_control": tool_watch_control,
-    }[name]
-    return impl(args or {})
-
-
-def reply(msg_id, result=None, error=None):
-    msg = {"jsonrpc": "2.0", "id": msg_id}
-    if error is not None:
-        msg["error"] = error
-    else:
-        msg["result"] = result
-    send(msg)
-
-
-def send(obj):
-    sys.stdout.buffer.write(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
-    sys.stdout.buffer.write(b"\n")
-    sys.stdout.buffer.flush()
-
-
-def log(*a):
-    print(SERVER_NAME + ":", *a, file=sys.stderr, flush=True)
-
-
-def handle(msg):
-    method = msg.get("method")
-    msg_id = msg.get("id")
-    params = msg.get("params") or {}
-    is_notification = msg_id is None
-
-    if method == "initialize":
-        requested = params.get("protocolVersion")
-        version = requested if requested in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0]
-        root = find_root()
-        result = {
-            "protocolVersion": version,
-            "capabilities": {
-                "tools": {},
-                "resources": {"subscribe": False, "listChanged": False},
-            },
-            "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
-        }
-        if root:
-            result["instructions"] = (
-                f"Gyro-Tron dev server, repo at {root}. Workflow: create_game -> edit the "
-                f".c -> compile_game -> screenshot and look at the PNGs -> build_package -> "
-                f"validate_package -> install_to_watch. Read tat://api/header and "
-                f"tat://constraints before writing code.")
-        else:
-            result["instructions"] = ("Gyro-Tron dev server could not find the repo. Set "
-                                      "GYROTRON_ROOT in this MCP server's config to the clone's path.")
-        log("initialized; repo:", root or "NOT FOUND")
-        return reply(msg_id, result)
-
-    if is_notification:
-        return  # notifications/initialized and friends need no answer
-
-    try:
-        if method == "ping":
-            return reply(msg_id, {})
-        if method == "tools/list":
-            return reply(msg_id, {"tools": TOOLS})
-        if method == "tools/call":
-            name = params.get("name")
-            try:
-                out = dispatch_tool(name, params.get("arguments") or {})
-                text = json.dumps(out, indent=2, ensure_ascii=False)
-                return reply(msg_id, {"content": [{"type": "text", "text": text}],
-                                      "isError": bool(out.get("error"))})
-            except KeyError:
-                return reply(msg_id, error={"code": -32602, "message": f"unknown tool: {name}"})
-        if method == "resources/list":
-            return reply(msg_id, {"resources": RESOURCES})
-        if method == "resources/templates/list":
-            return reply(msg_id, {"resourceTemplates": RESOURCE_TEMPLATES})
-        if method == "resources/read":
-            uri = params.get("uri", "")
-            try:
-                text, mime = read_resource(uri)
-                return reply(msg_id, {"contents": [{"uri": uri, "mimeType": mime, "text": text}]})
-            except RuntimeError as e:
-                return reply(msg_id, error={"code": -32602, "message": str(e)})
-        return reply(msg_id, error={"code": -32601, "message": f"method not supported: {method}"})
-    except Exception:
-        log(traceback.format_exc())
-        return reply(msg_id, error={"code": -32603, "message": "internal error (see server log)"})
-
-
-def main():
-    find_root()
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            msg = json.loads(line)
-        except ValueError as e:
-            send({"jsonrpc": "2.0", "id": None,
-                  "error": {"code": -32700, "message": f"parse error: {e}"}})
-            continue
-        handle(msg)
-
-
-if __name__ == "__main__":
-    main()

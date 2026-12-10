@@ -51,23 +51,6 @@ directory (marker: `tools/mktat.py` plus `components/tat_api`), `GYROTRON_ROOT` 
 and with no firmware tree above, the clone's own `sdk/` is the root — the standalone
 install carries the whole toolchain with it.
 
-## The optional MCP server
-
-`mcp/server.py` serves the same ten operations as MCP tools plus resources
-(`tat://api/header`, `tat://api/docs`, `tat://constraints`, `tat://examples`). The
-plugin manifest does not register it: tools are paid for on every turn whether or not
-they are used, and the skills already carry the workflow. If your agent prefers tool
-calls, add the server to its configuration by hand — command `python`, argument the
-path to `mcp/server.py` inside the clone:
-
-```json
-{
-  "mcpServers": {
-    "gyro-tron-dev": { "command": "python", "args": ["<clone>/mcp/server.py"] }
-  }
-}
-```
-
 ## Trial
 
 In any workspace, ask:
@@ -87,7 +70,8 @@ a built `sdk/build/<id>.tat` that passes `cli.py validate`.
 | `sdk/build/` | Emulator runs, screenshots and packed `.tat` files (gitignored) |
 | `sdk/docs/reference/GAME_API.md` | The game API design spec |
 | `cli.py` | The toolkit on the command line (see above) |
-| `mcp/` | The optional MCP server, its resources and the self-test |
+| `toolkit.py`, `tatref.py` | What each command does, and the reference material it serves |
+| `selftest.py` | The self-test — the acceptance gate for a change (see CONTRIBUTING) |
 | `skills/` | `gyrotron-core`, `gyrotron-build-test`, `gyrotron-design`, `gyrotron-prod`, `gyrotron-ship`, `gyrotron-hw` |
 
 Every path a command takes or returns is relative to the root, and the root is `sdk/`

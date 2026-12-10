@@ -1,14 +1,15 @@
-"""Reference material the Gyro-Tron dev MCP server serves and builds from.
+"""Reference material the Gyro-Tron dev toolkit serves and builds from.
 
-Kept out of server.py so the durable knowledge (the game template, the constraint
-digest) can be read and reviewed on its own. Everything here is English, house style.
+Kept apart from toolkit.py so the durable knowledge (the game template, the
+constraint digest) can be read and reviewed on its own. Everything here is English,
+house style.
 """
 
-# The minimal game the create_game tool starts every project from. It is a real, working
+# The minimal game the create_game command starts every project from. It is a real, working
 # tilt game - ball physics, tap scoring, the shared pause menu, a saved best, a banner,
 # dirty-flag redraws - so an agent starts by editing something that already runs rather
 # than by writing from an empty page. Placeholders (__ID__ and friends) are filled in by
-# the server; the accent in the descriptor must match game.json's.
+# create_game; the accent in the descriptor must match game.json's.
 GAME_TEMPLATE_C = '''\
 // __NAME__ - <one line: what the player does and what the goal is>.
 //
@@ -246,10 +247,10 @@ GAME_JSON_TEMPLATE = '''\
 }
 '''
 
-# The hard constraints, digested for an agent. Served as tat://constraints. This is the
-# short list a game has to satisfy; docs/reference/GAME_API.md remains the full contract. The
-# __EXPORT_LIST__ placeholder is filled from the loader's export table at read time -
-# the one list here that grows as games need more.
+# The hard constraints, digested for an agent. Printed by `cli.py constraints`. This is
+# the short list a game has to satisfy; docs/reference/GAME_API.md remains the full
+# contract. The __EXPORT_LIST__ placeholder is filled from the loader's export table at
+# read time - the one list here that grows as games need more.
 CONSTRAINTS_MD = """# Gyro-Tron game constraints (digest)
 
 ## The device

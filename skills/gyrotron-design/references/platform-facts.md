@@ -1,7 +1,8 @@
 # Platform facts for a concept
 
 The numbers that shape a Gyro-Tron game concept before any code exists. The full
-constraint digest is the `tat://constraints` resource; this page holds only what a
+constraint digest is the toolkit CLI's `constraints` command (`cli.py constraints`);
+this page holds only what a
 designer needs, each with what it means for the concept.
 
 ## The screen
@@ -40,4 +41,4 @@ stated once per document.
 | The plugin ships no image-generation tools | The concept must be enough for a person, a script or an external tool to produce from |
 
 Everything else - the frame contract, memory, input, power - is in
-`tat://constraints`.
+`cli.py constraints`.

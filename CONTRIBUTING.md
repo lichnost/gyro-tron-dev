@@ -12,7 +12,9 @@ taken from; an issue report should quote it.
 
 Everything else takes outside PRs:
 
-- `mcp/` — the MCP server, its resources, and `selftest.py`.
+- `mcp/` — the optional MCP server, its resources, and `selftest.py`.
+- `cli.py` — the command-line toolkit; it reuses `mcp/server.py`'s implementations, so
+  a workflow change touches one of them, not both.
 - `skills/` — the six SKILL.md files, with the design skill's `assets/` templates and
   `references/` guides beside them.
 - The docs at the repo root.

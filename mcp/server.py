@@ -518,16 +518,21 @@ _tatpkg_mod = None
 
 
 def _tatpkg():
-    """The container's shared parse/sign module (tools/tatpkg.py here, sdk/tools/ in the
-    standalone install), so this validator and the packer cannot drift apart. Imported
-    lazily: ROOT is only resolved once a tool call needs it."""
+    """The container's shared parse/sign module - beside tools/tatpkg.py in the
+    exported SDK, beside the backend tools in the firmware tree (the rule mktat.py
+    uses), so this validator and the packer cannot drift apart. Imported lazily:
+    ROOT is only resolved once a tool call needs it."""
     global _tatpkg_mod
     if _tatpkg_mod is None:
-        tools = p("tools")
-        if tools not in sys.path:
-            sys.path.insert(0, tools)
-        import tatpkg
-        _tatpkg_mod = tatpkg
+        candidates = [p("tools"), p("backend", "tools")]
+        for tools in candidates:
+            if os.path.isfile(os.path.join(tools, "tatpkg.py")):
+                if tools not in sys.path:
+                    sys.path.insert(0, tools)
+                import tatpkg
+                _tatpkg_mod = tatpkg
+                return _tatpkg_mod
+        raise FileNotFoundError(f"tatpkg.py not found under {candidates}")
     return _tatpkg_mod
 
 

@@ -1,9 +1,10 @@
 # gyro-tron-dev — notes for agents
 
-The standalone Gyro-Tron game-development toolkit: an MCP server (`mcp/server.py`)
-plus skills, working against `sdk/` — an exported snapshot of the watch's toolchain
-(the API header and host, the engine and console sources the emulator compiles, the
-emulator, the packer, the debug client, the reference game `echo` and the docs).
+The standalone Gyro-Tron game-development toolkit: skills plus a command-line
+toolchain (`cli.py`), working against `sdk/` — an exported snapshot of the watch's
+toolchain (the API header and host, the engine and console sources the emulator
+compiles, the emulator, the packer, the debug client, the reference game `echo` and
+the docs).
 
 ## Layout rules
 
@@ -12,7 +13,9 @@ emulator, the packer, the debug client, the reference game `echo` and the docs).
   silently overwritten by the next export and hides the real fix. If something in
   `sdk/` looks wrong, say so in the report instead of patching it.
 - `mcp/` and `skills/` are the editable code — the six SKILL.md files, plus the design
-  skill's `assets/` templates and `references/` guides. The self-test is the acceptance
+  skill's `assets/` templates and `references/` guides; `cli.py` and `mcp/server.py`
+  wrap the same operations (the CLI reuses the server's implementations, so a step
+  exists in exactly one place). The self-test is the acceptance
   gate: `python mcp/selftest.py` after any change there.
 - Everything disposable goes under `sdk/build/` (gitignored): emulator runs,
   screenshots, packed `.tat` files, a scratch game being debugged, throwaway scripts in
@@ -29,12 +32,12 @@ emulator, the packer, the debug client, the reference game `echo` and the docs).
   see `sdk/tools/emu/README.md`. Console screens work too (`@boot`, `@power`,
   `@hold`, `@home`).
 - `python sdk/tools/mktat.py sdk/games/<id>` packs `sdk/build/<id>.tat` (xtensa
-  toolchain needed); `validate_package` checks a package without one.
+  toolchain needed); `python cli.py validate <path>` checks a package without one.
 - `python sdk/tools/hw_debug.py --port COM4 ...` drives a real watch; needs pyserial.
-- `install_to_watch` runs the manager app from source through `dotnet run`. The app is
-  a GUI binary and prints nothing, so the tool reports only success or failure: confirm
-  the install in `get_log` (`link: stored /data/Games/<id>.tat`), never by the empty
-  output alone.
+- `python cli.py install <path>` runs the manager app from source through `dotnet run`.
+  The app is a GUI binary and prints nothing, so the command reports only success or
+  failure: confirm the install in `cli.py log` (`link: stored /data/Games/<id>.tat`),
+  never by the empty output alone.
 - There is no hosted CI here: run the self-test yourself before reporting a change to
   `mcp/` or `skills/` as done.
 

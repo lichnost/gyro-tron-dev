@@ -11,8 +11,9 @@ description: |
 
 You develop games for Gyro-Tron, a round-screen watch (466x466 AMOLED, touch, tilt).
 Games are plain C against one header, `tat/tat_api.h`, packed into installable `.tat`
-files. The MCP server `gyro-tron-dev` gives you the toolchain; use it instead of
-running the python tools by hand.
+files. The toolkit's CLI gives you the toolchain: `python <plugin root>/cli.py <command>`
+(the plugin root is two levels above this file's folder). Use it instead of running the
+python tools by hand.
 
 ## The workflow
 
@@ -24,25 +25,28 @@ running the python tools by hand.
    loop with the user - after it, you drive the whole cycle yourself. If the game has no
    `docs/GDD.md` yet, use the **gyrotron-design** skill first; a change outside its MVP
    goes through the **gyrotron-prod** skill.
-2. `create_game(id, name, author, accent)` - a working tilt-game skeleton appears in
-   `games/<id>/`: `game.json`, `<id>.c` (compiles, runs, demonstrates tilt + tap + pause
-   menu + saves + banner), placeholder icon. The skeleton is `"status": "dev"` in
-   game.json: dev games stay out of bulk build/install sweeps (only an explicit pack or
-   install by id touches them); the ship checklist flips it to `"production"` when done.
-3. Read `tat://api/header` and `tat://constraints` (resources), and one example game via
-   `tat://examples/<folder>` - `echo` is the reference.
+2. `cli.py new <id> <NAME> <author> [--accent R G B]` - a working tilt-game skeleton
+   appears in `games/<id>/`: `game.json`, `<id>.c` (compiles, runs, demonstrates tilt +
+   tap + pause menu + saves + banner), placeholder icon. The skeleton is
+   `"status": "dev"` in game.json: dev games stay out of bulk build/install sweeps (only
+   an explicit pack or install by id touches them); the ship checklist flips it to
+   `"production"` when done.
+3. Read the header, `components/tat_api/include/tat/tat_api.h`, and
+   `cli.py constraints` (the platform's hard rules), and one example game -
+   `games/echo/` is the reference.
 4. Write the game into `<id>.c`. Edit the template; do not start from an empty file.
 5. Iterate autonomously - the **gyrotron-build-test** skill owns this loop:
-   `compile_game` -> `screenshot` (script) -> look at the PNGs -> fix. Repeat.
+   `cli.py compile <id>` -> `cli.py shot <id> "<script>"` -> look at the PNGs -> fix.
+   Repeat.
 6. Polish: tones for actions, the banner for GAME OVER / LEVEL N, saves for best scores,
    `keep_awake` only while the player is mid-action. Art (sprites, the game icon) is
    drawn by hand - this plugin ships no image-generation tools. What to draw and which
    tone belongs to which event is in the game's `docs/ART.md` and `docs/SOUND.md`.
-7. Ship - the **gyrotron-ship** skill owns the end: `build_package`, `validate_package`,
-   optional `install_to_watch` and the on-device chain (`gyrotron-hw`) when a watch is
+7. Ship - the **gyrotron-ship** skill owns the end: `cli.py build`, `cli.py validate`,
+   optional `cli.py install` and the on-device chain (`gyrotron-hw`) when a watch is
    attached, then a short report.
 
-## Hard rules (the full list is in tat://constraints)
+## Hard rules (the full list is `cli.py constraints`)
 
 - `#include "tat/tat_api.h"` and libc only. Plain C, no C++. File-scope `const` must be a
   constant expression.
@@ -56,7 +60,7 @@ running the python tools by hand.
 - Only the console's frozen C-library list links on the watch - float maths, string and
   memory functions, snprintf, abs/labs. Anything else (qsort, sscanf, ctype, printf,
   double maths like pow, rand) passes the emulator and the packer without a warning and
-  then fails to load on the watch. The list is in tat://constraints.
+  then fails to load on the watch. The list is in `cli.py constraints`.
 - Set `api_major/api_minor` from the header's `TAT_API_MAJOR/MINOR`.
 
 ## House style

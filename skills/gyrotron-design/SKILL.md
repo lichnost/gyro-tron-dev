@@ -19,7 +19,7 @@ round 466x466 watch read at a glance and steered by tilt:
 `references/platform-facts.md` has the numbers that shape every concept;
 `references/motion-glossary.md` has the vocabulary for the controls - wheel, lean, tip,
 stick, look, and where zero is for each - which every document and comment uses as
-written; everything else is in `tat://constraints`.
+written; everything else is in `cli.py constraints`.
 
 ## The steps
 
@@ -32,7 +32,7 @@ written; everything else is in `tat://constraints`.
    and who chose it. The pitch and the pillars say how it *feels*, and the Feel section
    is where the concept art prompt's MOOD line comes from. The MVP and the cut list are
    written with the user. Run
-   `create_game(id, name, author, accent)` first if the folder does not exist.
+   `cli.py new <id> <NAME> <author> [--accent R G B]` first if the folder does not exist.
 3. **Write the art concept** from `assets/art-template.md` to `games/<id>/docs/ART.md`,
    before anything is drawn. Read `references/art-direction.md` first; open
    `references/scenes-hud-tiles.md` and `references/sprites-and-animation.md` as each

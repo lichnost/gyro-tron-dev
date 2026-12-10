@@ -19,7 +19,7 @@ when there is no GDD yet, the **gyrotron-design** skill comes first.
    - M1 First playable - the loop runs end to end in the emulator with placeholder art.
    - M2 Feature complete - all screens, save, best score, the end of a run exist;
      nothing new after this.
-   - M3 Release candidate - goldens, `build_package(game_id)`, `validate_package(<path>)`,
+   - M3 Release candidate - goldens, `cli.py build <id>`, `cli.py validate <path>`,
      and on a real watch through the **gyrotron-hw** skill.
    - M4 Ship - the **gyrotron-ship** skill.
 2. **Scope check** before any sizeable change, four questions in order: does a pillar

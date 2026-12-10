@@ -16,29 +16,29 @@ instance) rather than skipping silently.
 When the game has a `docs/GDD.md`, the readiness check of the **gyrotron-prod** skill
 runs first.
 
-1. **Self-review the source** against `tat://constraints`: only `tat/tat_api.h` + libc;
+1. **Self-review the source** against `cli.py constraints`: only `tat/tat_api.h` + libc;
    no per-frame allocation; KB state via `api->alloc()`; static screen drawn through dirty
    flags; pause menu + banner are the console's; bold text at scale >= 2; content inside
    the round; `keep_awake` true only mid-action; `id` matches game.json. The frozen-export
-   part of this is now automatic - `build_package` runs `nm` on the linked image and fails
+   part of this is now automatic - `cli.py build` runs `nm` on the linked image and fails
    the pack on any call outside `components/loader/exports.c` (before that check existed,
    a leak could only be discovered by a watch refusing to load) - but the machine has no
    xtensa toolchain, that check does not run either, so the manual read still matters.
-   The doc at `tat://api/docs` is a design spec and names members the header does not
-   ship (the drift is flagged at the top of that resource) - the header is the truth.
+   The doc at `docs/reference/GAME_API.md` is a design spec and names members the header
+   does not ship - the header is the truth.
 2. **Deterministic screenshots** (see **gyrotron-build-test**) of every distinct screen:
    start, playing, paused, game over. A game whose game-over shot you have never seen is
-   not done - and once seen, make them golden regressions (`golden: true`), so the next
-   change that breaks a screen fails loudly instead of waiting for an eyeball.
-3. `build_package(game_id)` - packs with the repo's `mktat.py`, checks the frozen export
+   not done - and once seen, make them golden regressions (`cli.py shot ... --golden`),
+   so the next change that breaks a screen fails loudly instead of waiting for an eyeball.
+3. `cli.py build <id>` - packs with the repo's `mktat.py`, checks the frozen export
    list, and validates. It needs the xtensa toolchain; if the machine lacks it, say so and
    leave the `.tat` unbuilt rather than claiming success.
-4. `validate_package(<path>)` - magic, CRCs, api version, icon. Must be `ok: true`.
-5. `install_to_watch(<path>)` - optional, only when the user has a watch attached.
+4. `cli.py validate <path>` - magic, CRCs, api version, icon. Must be `ok: true`.
+5. `cli.py install <path>` - optional, only when the user has a watch attached.
    On failure report the tool's hint and diagnostics (manager found or not, serial ports
    seen - usually: plug in the watch, run `gyrotron-manager list`). With the watch
    attached, close the chain from the **gyrotron-hw** skill: launch by id, a screenshot,
-   `get_log` - and report what only that run could answer.
+   `cli.py log` - and report what only that run could answer.
 6. **Flip the status**: a finished game is `"production"` in game.json (drop the field or
    set it explicitly). `"dev"` keeps a game out of bulk build/install sweeps, so shipping
    while still dev means the next "install the new games" pass silently skips it.

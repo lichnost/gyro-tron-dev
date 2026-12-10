@@ -24,6 +24,20 @@ struct Tilt {
     // g, screen-aligned: +x right, +y down, +z out of the glass. Mind the handedness:
     // that frame is LEFT-handed (x cross y points INTO the glass), while the chip's is
     // right-handed - so every board->screen axis map is a reflection, det -1 (guessAxMap).
+    //
+    // The delivery contract, in the motion glossary's words (watch held face up in front
+    // of the player). Every game derives its direction from these three rows and none
+    // re-guesses a sign - a game that disagrees with its own README is the game that is
+    // wrong. This is a convention, the same in the emulator's script words, on the watch
+    // (applyPipeline) and in games/aimdiag, which checks it on the hardware:
+    //   roll   turn right like a wheel     ax > 0 (gravity to screen right), gz > 0
+    //   pitch  top edge toward you         az > 0 (glass to the ground),    gx < 0
+    //   yaw    turn left about the vertical  gy > 0; gravity does not move
+    // Top edge away is the opposite of the pitch row: az < 0, the glass to the sky.
+    // The gyro is the negative of the watch's own rotation on every axis - the turn of
+    // the world in front of the glass, one consistent rotation. Gravity and gyro agree
+    // on every row - 90 deg of turn on a table integrates to +90 on z, a 41 deg tip to
+    // -42 on x - measured on hardware and in the emulator.
     float ax = 0, ay = 0, az = 1;
     float gx = 0, gy = 0, gz = 0;   // deg/s
     // The gyro integrated over the whole frame (deg) and the seconds it spans - the sum

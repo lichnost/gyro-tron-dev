@@ -14,7 +14,7 @@ what makes it usable for testing.
 In the window:
     mouse                  your finger
     left / right           turn the watch like a wheel (hold shift for a finer touch)
-    up / down              tip the top away from you / back toward you
+    up / down              tip the top toward you (glass to the ground) / back upright
     A / D                  look around the vertical axis: what a scope game sees as aiming
     space                  level again
     F                      lay the watch flat / hold it upright (it starts upright)
@@ -29,10 +29,11 @@ A script is steps separated by ; or newlines:
     tilt <ax> <ay> <az>    gravity as the game sees it, in g (+x right, +y down, +z out of the glass)
     turn <degrees>         the watch upright, turned like a wheel (right is positive)
     pitch <degrees>        ... and tipped, top toward you positive - the glass tips to
-                           face the ground (aiming down), so a game's sight-line pitch
-                           reads negative
-    yaw <degrees>          ... and turned about the vertical, looking around; gravity does
-                           not move, but the gyro does (a jump is one frame of fast turning)
+                           face the ground and the back cover to the sky, so a look
+                           game's view reads UP
+    yaw <degrees>          ... and turned about the vertical, looking around - right is
+                           positive, the view azimuth rises; gravity does not move, but the
+                           gyro does (a jump is one frame of fast turning)
     button b [seconds]     PWR, clicked or held
     shot <file.png>        save the screen
     sheet <file.png>       save every `shot` so far tiled into one picture
@@ -476,17 +477,16 @@ class Console:
         r = [0.0, 0.0, 0.0]
         screen = (self.tilt[0], self.tilt[1], self.tilt[2], gx, gy, gz)
         for i, (b, s) in enumerate(self.MOUNT):
+            # Gravity is a vector and takes the mount as it is. A rate is the handed
+            # half of a rotation: across a reflection its components come out negated
+            # (right-hand rule about each screen axis - top edge toward you is +x,
+            # wheel right is -z), which is what the real part reports on this board,
+            # measured: 90 deg of table turn integrates to -90 on z, a 41 deg tip to
+            # +42 on x. applyPipeline then negates all three, so games read the world's
+            # turn in front of the glass.
             a[b] = s * screen[i]
-            # The rate and its integral reach games with screen y mirrored: heading math
-            # is locked against this emulator's yaw script (positive yaw = a physical
-            # turn LEFT), and hardware A/B pinned the split - pitch (x) and roll (z)
-            # pass through true, yaw arrives
-            # inverted. applyPipeline mirrors screen y out of the board data, so the front
-            # end mirrors it here first and the round trip still hands the game the exact
-            # pose rotation it locked its signs against.
-            flip = -1.0 if i == 1 else 1.0
-            g[b] = flip * s * screen[3 + i]
-            r[b] = flip * s * rxryrz[i]
+            g[b] = -s * screen[3 + i]
+            r[b] = -s * rxryrz[i]
         ax = a[0] * self.acc_gain[0] + self.acc_off[0]
         ay = a[1] * self.acc_gain[1] + self.acc_off[1]
         az = a[2] * self.acc_gain[2] + self.acc_off[2]
@@ -603,7 +603,7 @@ def run_script(console, script, out_dir):
         elif op == "pitch":
             pitch = float(a[0])
             console.pose(turn, pitch)
-        elif op == "yaw":   # look around the vertical axis; gravity does not move
+        elif op == "yaw":   # look around the vertical axis, right positive; gravity does not move
             console.yaw = float(a[0])
             console.pose()
         elif op == "flat":  # lying on the table (1) or held (0); pitch stacks on top
@@ -757,8 +757,8 @@ def play(console, zoom=1.0, record=None):
         if "right" in keys: state["turn"] += rate
         if "up" in keys: state["pitch"] += rate
         if "down" in keys: state["pitch"] -= rate
-        if "a" in keys: state["yaw"] -= rate
-        if "d" in keys: state["yaw"] += rate
+        if "a" in keys: state["yaw"] -= rate   # look left
+        if "d" in keys: state["yaw"] += rate   # look right
         state["turn"] = max(-180.0, min(180.0, state["turn"]))
         state["pitch"] = max(-80.0, min(80.0, state["pitch"]))
         console.yaw = state["yaw"]

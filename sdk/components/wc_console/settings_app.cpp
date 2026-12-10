@@ -104,6 +104,10 @@ void SettingsApp::activate(wc::Engine &e, int item)
         setAutoOffIndex(autoOffIndex() + 1);
         e.setAutoOffSeconds(autoOffSeconds());
         break;
+    case POWER_OFF:
+        setPowerOffIndex(powerOffIndex() + 1);
+        e.setSleepOffSeconds(powerOffSeconds());
+        break;
     case SENSITIVITY: {
         setTiltSensLevel(tiltSensLevel() + 1);
         const wc::audio::Tone tick = {.f0 = 440.0f + 80.0f * tiltSensLevel(), .ms = 60};   // pitch rises with the level
@@ -185,6 +189,7 @@ void SettingsApp::drawRow(wc::Gfx &g, int item, int y)
         break;
     }
     case AUTO_OFF: ui::rowAt(g, y, "AUTO OFF", AUTO_OFF_NAMES[autoOffIndex()]); break;
+    case POWER_OFF: ui::rowAt(g, y, "POWER OFF", POWER_OFF_NAMES[powerOffIndex()]); break;
     case SENSITIVITY: ui::rowAt(g, y, "SENSITIVITY", TILT_SENS_NAMES[tiltSensLevel()]); break;
     case GAMES: ui::rowAt(g, y, "GAMES", "CHOOSE", ui::ACCENT); break;
     case CALIBRATE:

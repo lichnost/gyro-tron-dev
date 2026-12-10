@@ -268,17 +268,37 @@ appended to the end of the struct, so a member's "since" is also where it sits.
 
 Notes that matter:
 
-- **Tilt aim has two pinned signs - do not re-derive them.** The pipeline delivers honest
-  physics (gravity in screen axes, the gyro chain over `rx/ry/rz`); what a game adds is
-  convention, and two signs are hardware facts pinned by `games/aimdiag/`, golden shots
-  and kit SPEC §7.1 (full story there): an orientation filter's heading *falls* on a
-  rightward turn, so the view azimuth is `wrap360(psi_offset - psi)`; and the aim pitch
-  is the sight line THROUGH the device - the way the glass faces - so
-  `theta = asinf(-vy)`: top edge away = glass to the sky = theta positive, top edge
-  toward you = glass to the ground = theta negative. An `asinf(+vy)` variant described
-  as the normal's opposite inverts the vertical on the watch; the golden shot
-  (`games/duckhunt/tests/golden/aimdown.png` - script pitch + shows the ground) fails
-  the build-style regression run if the sign flips.
+- **The tilt delivery has one contract - derive direction from it, never re-guess a sign.**
+  In the motion glossary's words (watch held face up in front of the player), the engine
+  hands every game the same thing (`components/engine/include/engine/input.h`), and the
+  emulator's script words stand for exactly these motions:
+
+  | Glossary motion | Script word | Gravity | Gyro |
+  | :--- | :--- | :--- | :--- |
+  | roll - turn right like a wheel | `turn +` | `ax > 0` | `gz > 0` |
+  | pitch - top edge toward you | `pitch +` | `az > 0` (glass to the ground) | `gx < 0` |
+  | yaw - turn right about the vertical | `yaw +` | unchanged | `gy < 0` |
+
+  The gyro column is one consistent rotation: the negative of the watch's own turn,
+  i.e. the turn of the world in front of the glass. Gravity and gyro agree on every row
+  (90 deg of table turn integrates to 90 on z, a 41 deg tip to -42 on x; measured on the
+  hardware and in the emulator), which is what makes a game's direction safe to derive
+  from gravity and its rate from the gyro, and lets an orientation filter integrate all
+  three axes the same way.
+
+  A game's header comment and README say which of these its control reads; when the built
+  game disagrees with its README, the game is wrong, not the delivery. `games/aimdiag/`
+  checks all three rows on the real watch and names the one that fails.
+- **Tilt aim has two look signs - do not re-derive them.** The pipeline delivers the
+  motion contract above (gravity in screen axes, a gyro consistent with it); what a look
+  game adds is convention, and two signs are pinned by `games/aimdiag/`, golden shots and
+  kit SPEC §7.1 (full statement there): an orientation filter's heading *falls* on a
+  rightward turn, so the view azimuth is `wrap360(psi_offset - psi)`; and the watch is a
+  phone filming with its BACK camera - the view is where the back cover faces, opposite to
+  the glass - so `theta = asinf(+vy)`: top edge toward you = glass to the ground = back to
+  the sky = the view goes up, theta positive; top edge away = the view goes down. The
+  golden shot `games/duckhunt/tests/golden/tip_toward.png` (script `pitch +` shows the
+  sky) fails the regression run if the sign flips.
 - **Saves are ints, not buffers.** A game's settings, scores and (via a little packing) its
   states are 32-bit values under string keys. Anything bigger travels by sleep snapshots
   (§4.1's `state_save`) or the game's own asset tables.

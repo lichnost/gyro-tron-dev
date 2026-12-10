@@ -87,17 +87,26 @@ public:
 
     // Light sleep until PWR is pressed. Takes effect after the current update();
     // on wake the active app gets enter() again. If still asleep after the auto-off
-    // time, the console powers down (deep sleep; PWR cold-boots). Hooks let the
-    // console pause and resume things the engine doesn't own (Wi-Fi).
+    // time, the console snapshots what was running and goes on to deep sleep; if
+    // nobody comes back from that either, the sleep-off time (below) ends at the
+    // power chip. Hooks let the console pause and resume things the engine doesn't
+    // own (Wi-Fi).
     //
     // On USB power it naps instead: screen and motion sensor off, everything else left
     // running, until PWR - or wake() - or the cable is pulled, when it goes on to sleep
     // properly. See doSleep() for why.
     void sleep() { sleep_requested_ = true; }
     void wake() { wake_requested_ = true; }   // ends a nap; safe from any task
-    // Auto off: also powers down after this long with no input and no app keeping
-    // it awake (the screen dims for the last 10 s as a warning). 0 = never.
+    // Auto off: light sleep keeping the frame (PWR resumes the very picture) after this
+    // long with no input and no app keeping it awake (the screen dims for the last 10 s
+    // as a warning). 0 = never.
     void setAutoOffSeconds(int seconds) { auto_off_s_ = seconds; }
+    // Deep sleep (after the snapshot; PWR comes back into what was running) when the
+    // light sleep above has lasted this long, and all the way off (the power chip lets
+    // go; only PWR brings it back, from cold) after this long in deep sleep. Deep sleep
+    // draws a few µA but not zero, and a watch left asleep overnight should not run the
+    // battery down for an instant resume nobody uses. 0 = never.
+    void setSleepOffSeconds(int seconds) { sleep_off_s_ = seconds; }
     // Holds off the idle auto-off (e.g. while plugged in), but the user can still
     // ask for sleep with a double-click.
     void setKeepAwakeHook(std::function<bool()> hook) { keep_awake_ = std::move(hook); }
@@ -149,7 +158,7 @@ private:
     static void loopEntry(void *arg);
     void loop();
     void activate(Game &app);
-    void doSleep();
+    void doSleep(bool keep_frame = false);
     void irisOut();
     void quiesce();
     [[noreturn]] void powerOff();
@@ -182,8 +191,11 @@ private:
     bool shutdown_requested_ = false, restart_requested_ = false;
     volatile bool redraw_req_ = false;
     bool sleep_requested_ = false;
+    // The idle auto-off set sleep_requested_: doSleep keeps the frame on screen.
+    bool idle_sleep_ = false;
     volatile bool wake_requested_ = false;
     int auto_off_s_ = 120;
+    int sleep_off_s_ = 1800;
     int64_t last_activity_us_ = 0;
     bool dimmed_ = false;
     int64_t last_frame_us_ = 0;

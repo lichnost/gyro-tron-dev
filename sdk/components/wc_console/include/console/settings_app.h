@@ -1,5 +1,5 @@
 // Console settings (scrollable): brightness, theme, Wi-Fi on/off, network, auto off,
-// motion sensor calibration, firmware update, version.
+// power off, motion sensor calibration, firmware update, version.
 #pragma once
 
 #include "console/console.h"
@@ -58,7 +58,7 @@ public:
     void draw(wc::Engine &e, wc::Gfx &g) override;
 
 private:
-    enum Item { BRIGHTNESS, VOLUME, THEME, GAMES, WIFI, NETWORK, AUTO_OFF, SENSITIVITY, CALIBRATE, UPDATE, VERSION, ITEM_COUNT };
+    enum Item { BRIGHTNESS, VOLUME, THEME, GAMES, WIFI, NETWORK, AUTO_OFF, POWER_OFF, SENSITIVITY, CALIBRATE, UPDATE, VERSION, ITEM_COUNT };
     void activate(wc::Engine &e, int item);
     void drawRow(wc::Gfx &g, int item, int y);
 

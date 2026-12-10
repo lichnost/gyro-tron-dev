@@ -135,7 +135,7 @@ of ESP-IDF headers the firmware's sources include.
 | mouse | your finger |
 | left / right | turn the watch like a wheel (shift: finer) |
 | up / down | tip the top toward you (glass to the ground) / back upright |
-| A / D | look around the vertical axis (yaw), the way a scope game aims |
+| A / D | look left / right around the vertical axis (yaw: D raises the view azimuth), the way a scope game aims |
 | space | level |
 | F | lay the watch flat, or hold it upright again (it starts upright, which is how it is held) |
 | B | the PWR button |
@@ -157,9 +157,10 @@ wait <seconds>                       tap <x> <y>
 touch <x> <y>  /  release            swipe <x0> <y0> <x1> <y1> [seconds]
 turn <degrees>    upright, turned like a wheel, right positive
 pitch <degrees>   and tipped, top toward you positive - the glass tips to face
-                  the ground (aiming down), so a game's sight-line pitch reads negative
-yaw <degrees>     and turned about the vertical (looking around); gravity does not move,
-                  the gyro does - a jump is one frame of fast turning
+                  the ground, the back cover to the sky: a look game's view reads up
+yaw <degrees>     and turned about the vertical, looking around - right positive, the view
+                  azimuth rises; gravity does not move, the gyro does (a jump is one frame of
+                  fast turning)
 flat <1|0>        laid on the table (1) or held (0); pitch stacks on top of it
 tilt <ax> <ay> <az>                  gravity as the game sees it, in g
 button b [seconds]                   PWR

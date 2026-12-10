@@ -79,8 +79,37 @@ void setAutoOffIndex(int index)
     }
 }
 
-static constexpr float kTiltSensGains[TILT_SENS_LEVELS] = {1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
-static int s_tilt_sens = -1;
+static constexpr int kPowerOffSeconds[POWER_OFF_OPTIONS] = {900, 1800, 3600, 5400, 7200, 0};
+static int s_power_off = -1;
+
+int powerOffIndex()
+{
+    if (s_power_off < 0) {
+        s_power_off = 1;   // 30 minutes
+        nvs_handle_t h;
+        if (nvs_open("console", NVS_READONLY, &h) == ESP_OK) {
+            uint8_t v;
+            if (nvs_get_u8(h, "pwr_off", &v) == ESP_OK && v < POWER_OFF_OPTIONS) s_power_off = v;
+            nvs_close(h);
+        }
+    }
+    return s_power_off;
+}
+
+int powerOffSeconds() { return kPowerOffSeconds[powerOffIndex()]; }
+
+void setPowerOffIndex(int index)
+{
+    s_power_off = index % POWER_OFF_OPTIONS;
+    nvs_handle_t h;
+    if (nvs_open("console", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "pwr_off", uint8_t(s_power_off));
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+static constexpr float kTiltSensGains[TILT_SENS_LEVELS] = {1.0f, 1.25f, 1.5f, 1.75f, 2.0f};static int s_tilt_sens = -1;
 
 int tiltSensLevel()
 {

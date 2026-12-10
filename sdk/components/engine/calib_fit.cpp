@@ -269,17 +269,19 @@ void applyPipeline(const TiltCal &cal, const Tilt &raw, Tilt &out)
     out.ay = (a[1] - cal.offset[1]) * cal.gain[1];
     out.az = (a[2] - cal.offset[2]) * cal.gain[2];
     // The gyro chain (rate, its integral and the bias that comes off both) reaches games
-    // in screen axes with one locked asymmetry, pinned by hardware A/B on the real mount:
-    // the pitch (screen x) and roll (screen z) components pass through as the true
-    // screen-frame rotation, but the yaw component (screen y) arrives INVERTED - positive
-    // yaw is a physical turn LEFT (the emulator's yaw convention), so heading math that
-    // integrates the rate reads the mirrored direction unless it flips this one component;
-    // flipping the whole mapped frame instead mirrors the pitch. The bias rides inside the
-    // flip: it is stored as the plain
-    // mapped board bias, so negating (mapped - bias) negates both consistently.
-    out.gx = g[0] - cal.bias[0];
+    // in screen axes as ONE consistent rotation: the negative of the watch's own rotation
+    // on every axis. Gravity is a vector and crosses the board->screen reflection as it
+    // is; a rate is the handed half of a rotation and comes out of that reflection
+    // negated - so without a flip the three delivered components mix two handednesses,
+    // and an orientation filter integrates pitch and roll the wrong way, winning them
+    // back from gravity late. Negating all three delivers the world's turn in front of
+    // the glass: a wheel turn right reads positive on z, a turn left positive on y, the
+    // top edge tipping toward the player negative on x. The bias rides inside the flip:
+    // it is stored as the plain mapped board bias, so negating (mapped - bias) negates
+    // both consistently.
+    out.gx = -(g[0] - cal.bias[0]);
     out.gy = -(g[1] - cal.bias[1]);
-    out.gz = g[2] - cal.bias[2];
+    out.gz = -(g[2] - cal.bias[2]);
     // The frame rotation integrates through the same map (a signed permutation is linear,
     // so integrating before or after it is the same numbers), and the bias comes off over
     // the time the integral really spans: a biased part that turned nowhere still
@@ -287,9 +289,9 @@ void applyPipeline(const TiltCal &cal, const Tilt &raw, Tilt &out)
     const float rin[3] = {raw.rx, raw.ry, raw.rz};
     float r[3];
     applyAxMap(rin, m, r);
-    out.rx = r[0] - cal.bias[0] * raw.rdt;
+    out.rx = -(r[0] - cal.bias[0] * raw.rdt);
     out.ry = -(r[1] - cal.bias[1] * raw.rdt);
-    out.rz = r[2] - cal.bias[2] * raw.rdt;
+    out.rz = -(r[2] - cal.bias[2] * raw.rdt);
     out.rdt = raw.rdt;
 }
 

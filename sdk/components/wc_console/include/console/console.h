@@ -46,12 +46,21 @@ bool tiltCalibrated();
 // (engine/autocal.h) has improved on what the flow measured.
 const char *tiltCalibrationLabel();
 
-// ---- auto off: minutes asleep before the console powers down (persisted)
+// ---- auto off: minutes idle before the console sleeps (persisted)
 constexpr int AUTO_OFF_OPTIONS = 5;
 constexpr const char *AUTO_OFF_NAMES[AUTO_OFF_OPTIONS] = {"1 MIN", "2 MIN", "5 MIN", "10 MIN", "NEVER"};
 int autoOffIndex();
 int autoOffSeconds();                 // 0 = never
 void setAutoOffIndex(int index);      // saves; caller applies to the engine
+
+// ---- power off: how long asleep before the console turns all the way off (persisted).
+// Sleep keeps RAM for an instant PWR resume; past this it only drains the battery, so
+// the power chip lets go and PWR cold-boots the console.
+constexpr int POWER_OFF_OPTIONS = 6;
+constexpr const char *POWER_OFF_NAMES[POWER_OFF_OPTIONS] = {"15 MIN", "30 MIN", "1 H", "1.5 H", "2 H", "NEVER"};
+int powerOffIndex();
+int powerOffSeconds();                // asleep-seconds before the power chip is told to let go
+void setPowerOffIndex(int index);     // saves; caller applies to the engine
 
 // ---- tilt sensitivity: how much tilt games feel for the same physical turn (persisted).
 // Stored here, applied by each game: api->tilt_sensitivity() hands back the factor and

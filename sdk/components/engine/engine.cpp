@@ -169,7 +169,9 @@ void Engine::quiesce()
 
 void Engine::powerOff()
 {
-    // Deep sleep draws next to nothing; PWR cold-boots the console into the launcher.
+    // Deep sleep draws next to nothing. PWR cold-boots the console, which reads the
+    // snapshot written just before this (hibernate_) and comes back into what was
+    // running - so the battery cost is µA and the come-back costs a second or two.
     // If PWR still reads pressed we'd wake instantly and boot in a loop, so wait for
     // it to settle and fall back to staying asleep (light sleep) if it never does.
     waitPwrReleased(3000);
@@ -184,6 +186,11 @@ void Engine::powerOff()
     rtc_gpio_pulldown_en(PIN_KEY_PWR);   // don't let a floating pin wake us
     rtc_gpio_pullup_dis(PIN_KEY_PWR);
     esp_sleep_enable_ext1_wakeup_io(1ULL << PIN_KEY_PWR, ESP_EXT1_WAKEUP_ANY_HIGH);
+    // The sleep-off timer: deep sleep is µA, not zero, so a watch left asleep overnight
+    // still runs the battery down for an instant resume nobody is using. Past this long
+    // the RTC wakes the chip for the seconds it takes to tell the power chip to let go
+    // of everything (app_main), and that is the end of it.
+    if (sleep_off_s_ > 0) esp_sleep_enable_timer_wakeup(uint64_t(sleep_off_s_) * 1000000ULL);
     esp_deep_sleep_start();
 }
 
@@ -201,10 +208,13 @@ void Engine::doShutDown()
     powerOff();
 }
 
-void Engine::doSleep()
+void Engine::doSleep(bool keep_frame)
 {
     ESP_LOGI(TAG, "sleep");
-    irisOut();
+    // Idle auto-off keeps the frame: the iris paints black over the framebuffer, and the
+    // point of this path is that PWR brings the very picture back. The screen goes dark
+    // through display_sleep(true) in quiesce() instead.
+    if (!keep_frame) irisOut();
     quiesce();
 
     // On USB power, nap rather than sleep. Light sleep does not hold with a cable in: the
@@ -246,6 +256,8 @@ void Engine::doSleep()
         if (cause == ESP_SLEEP_WAKEUP_TIMER) {
             // Stage 2: nobody came back, so on to deep sleep - after asking the console to
             // remember what was running, so the PWR press that follows can return to it.
+            // powerOff() arms the sleep-off timer: if nobody comes back from deep sleep
+            // either, a short wake shuts the power chip all the way off (see powerOff()).
             ESP_LOGI(TAG, "auto off after %d s asleep", auto_off_s_);
             if (hibernate_ && !hibernate_()) ESP_LOGW(TAG, "nothing snapshotted for wake");
             powerOff();
@@ -255,7 +267,16 @@ void Engine::doSleep()
 
     touch_sleep(false);
     imu_sleep(false);
+    // The framebuffer lives in PSRAM and kept its picture through the light sleep; the
+    // panel's own memory is not assumed to. When the frame should come back, wake the
+    // display and push the picture straight away - the app's first frame would be no
+    // faster, and writing GRAM while the panel still sleeps would be lost.
     display_sleep(false);
+    if (keep_frame) {
+        gfx_.markAllDirty();
+        presenter_.present(gfx_);
+        presenter_.flush();
+    }
     // The press that woke us shouldn't also act in the app.
     waitPwrReleased(2000);
     input_.pause(false);
@@ -264,8 +285,10 @@ void Engine::doSleep()
     input_state_ = InputState{};
     if (suspended && after_wake_) after_wake_();
 
-    gfx_.clear(colors::black);
-    gfx_.markAllDirty();
+    if (!keep_frame) {
+        gfx_.clear(colors::black);
+        gfx_.markAllDirty();
+    }
     // Sent to sleep from the power menu: wake into what it interrupted, not back into it.
     if (pending_) {
         Game *next = pending_;
@@ -368,12 +391,13 @@ void Engine::loop()
                 dimmed_ = warn;
             }
             if (idle > int64_t(auto_off_s_) * 1000000) {
+                // Sleep, not straight to deep sleep: the screen has just dimmed, so the
+                // PWR press that follows should return to the very frame on it. doSleep()
+                // goes on to the snapshot and deep sleep (and then the power chip) after
+                // another auto-off with nobody back.
                 ESP_LOGI(TAG, "auto off after %d s idle", auto_off_s_);
-                irisOut();
-                quiesce();
-                if (before_sleep_) before_sleep_();
-                if (hibernate_ && !hibernate_()) ESP_LOGW(TAG, "nothing snapshotted for wake");
-                powerOff();
+                idle_sleep_ = true;
+                sleep_requested_ = true;
             }
         } else if (dimmed_) {
             display_dim(false);
@@ -414,8 +438,15 @@ void Engine::loop()
         if (sleep_requested_) {
             sleep_requested_ = false;
             // Never drop the USB connection out from under a file copy.
-            if (busy_ && busy_()) ESP_LOGW(TAG, "sleep refused: a transfer is in progress");
-            else doSleep();
+            if (busy_ && busy_()) {
+                ESP_LOGW(TAG, "sleep refused: a transfer is in progress");
+                idle_sleep_ = false;
+                // The idle timer still points at the old frame, so without this the next
+                // frame asks to sleep again and the warning repeats every frame until
+                // the transfer ends.
+                last_activity_us_ = esp_timer_get_time();
+            } else doSleep(idle_sleep_);
+            idle_sleep_ = false;
             continue;
         }
         if (pending_) continue;   // app asked to switch; skip drawing a stale frame

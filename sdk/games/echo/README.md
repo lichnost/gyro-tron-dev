@@ -6,6 +6,9 @@ reference for writing your own game (`echo.c` is a whole game in ~530 lines).
 
 ## Controls
 
+Motion words are those of the [motion glossary](../../plugins/gyro-tron-dev/skills/gyrotron-design/references/motion-glossary.md).
+
+- **Control: touch only** - no motion is read.
 - Four pads. The watch plays a pattern - WATCH - and then it is YOUR GO: **touch the pads**
   in the same order. A pad stays lit for as long as your finger is on it, like a real button
 - Get it right and the pads cheer, then the pattern grows by one. It gets quicker every four

@@ -1,45 +1,40 @@
 # Asset prompts
 
 One prompt file per sheet, stored at `games/<id>/docs/art-prompts/<name>.md` and
-registered in the ART.md Asset prompts section. A prompt is one self-contained block:
-whoever generates the art copies the file whole into an image generator and needs
-nothing else from the document - no "see the style statement", no phrase that only
-points at another section. Self-containment is the point: assembling a prompt from
-scattered sections is how generated sheets drift from the concept.
+registered in the ART.md Asset prompts section. A prompt is self-contained: whoever
+generates the art takes the file whole and needs nothing else from the document - no
+"see the style statement", no phrase that only points at another section. Assembling a
+prompt from scattered sections is how generated sheets drift from the concept.
+
+Every sheet of the MVP has its file by the end of the design stage, complete: the
+body, the parameters, the seeds, the calls. Nothing is generated then - the file is
+what a later stage sends. An object outside the MVP gets no file; its prompt is a
+promise to draw, kept as a keyword line in ART.md.
 
 ## Where a prompt lives
 
 `games/<id>/docs/art-prompts/<name>.md` - one file per sheet, the only copy of that
 prompt. The ART.md Asset prompts section is a registry of these files; a file is
-hand-edited in place and never duplicated into ART.md, so the two cannot drift. A
-file has three parts:
+hand-edited in place and never duplicated into ART.md, so the two cannot drift. The
+skeleton is `assets/art-prompt-template.md`; a file has these parts:
 
-- The prompt block - the final prompt, self-contained, copied whole to generate.
-- A generation log - one row per run: date, sheet, generator, seed, and which prompt
-  fed it (the current block, or a snapshot below).
-- Prompt snapshots - the verbatim text of any earlier prompt that generated a sheet,
-  stored under its date, so a used prompt is never lost when the block changes.
-
-The file skeleton:
-
-````
-# Final prompt: <name>
-
-<prompt block>
-
-## Generation log
-| Date | Sheet | Generator | Seed | Prompt used |
-|---|---|---|---|---|
-| <date> | <name>.png | <generator> | <seed> | current block |
-
-## Prompt snapshots
-### <date> - <what changed since>
-<verbatim earlier prompt>
-````
+- **Parameters** - one table: the tool, the canvas and the cell, the frames, how the
+  palette reaches the sheet, the init picture, and the seed of every generator that
+  has a call below.
+- **Prompt body** - the brief, self-contained, copied whole to generate.
+- **Sketch** - the sheet's zone sketch of the MVP set and what zones it has; its
+  legend is in the manifest.
+- **A section a generator** - the call, ready to send: the tool, the route, the seed,
+  the frozen parameters, the text. A project with a local model and a pixel-art API
+  has two.
+- **Generation log** - one row per run: date, sheet, generator, seed, and which prompt
+  fed it (the current body, or a snapshot below).
+- **Prompt snapshots** - the verbatim text of any earlier prompt that generated a
+  sheet, stored under its date, so a used prompt is never lost when the body changes.
 
 ## What a prompt must carry
 
-Every fact stands inside the prompt itself, in this order:
+Every fact stands inside the prompt body itself, in this order:
 
 - **The object** - the class and one sentence of what it is in the game.
 - **Style** - the style statement verbatim, one line, plus the two "it is not"
@@ -58,8 +53,10 @@ Every fact stands inside the prompt itself, in this order:
 - **The feel** - one phrase of what the object does to the eye (a warm bright disc, a
   jagged warning), so the generator shades and poses with intent instead of by
   default.
+- **The zones, on the sketch route** - of every colour of the sketch, what it becomes,
+  in the words of the legend; and that the magenta stays flat magenta.
 
-## The skeleton
+The body of a skeleton:
 
 ```
 <object> sprite for a <genre> game, drawn on the watch's internal canvas (<233x233 at
@@ -83,7 +80,25 @@ equal <WxH> frames, <N> frames.
 
 The icon follows the same rules at 210x210: one bold subject composed inside the
 inscribed circle, transparent corners, no text - and, when packed, at most 4096
-bytes; the generator sees the circle and the budget, the Aseprite pass keeps them.
+bytes; the generator sees the circle and the budget, the finishing keeps them.
+
+## The manifest
+
+`sheets.json`, beside the prompt files, is where the sheets' numbers live once, so a
+prompt, a placeholder and a finished sheet cannot disagree about them:
+
+- The canvas, its centre and the safe radius; the palette; the roles (a role is a
+  name for a colour: a colour may carry several).
+- One entry a sheet: `file` (the name the game loads it by, at most 15 bytes),
+  `class` (`background`, `sprite`, `cycle`, `strip`, `fx`, `icon`), `cell`, `frames`,
+  the size a picture is generated at, the roles the finished sheet may hold.
+- The geometry: for a background its field, its calm radius, its anchors and the flat
+  widget zones; for a pivoting part its `pivot`.
+- The `mvp` block of a sheet in the set: its status, its placeholder, its sketch and
+  the sketch's legend (`references/mvp-art.md`).
+
+A size is changed in the manifest first; the prompt's Parameters table, the
+placeholder and the code follow.
 
 ## Judging the result
 

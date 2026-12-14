@@ -16,11 +16,13 @@ when there is no GDD yet, the **gyrotron-design** skill comes first.
 ## The milestones
 
 1. **Milestones** are written into the GDD, a one-line done condition each:
-   - M1 First playable - the loop runs end to end in the emulator with placeholder art.
+   - M1 First playable - the loop runs end to end in the emulator on the MVP set
+     (`art/mvp/`: every sheet a placeholder, a zone sketch and a complete prompt).
    - M2 Feature complete - all screens, save, best score, the end of a run exist;
      nothing new after this.
-   - M3 Release candidate - goldens, `cli.py build <id>`, `cli.py validate <path>`,
-     and on a real watch through the **gyrotron-hw** skill.
+   - M3 Release candidate - the final art in `assets/` (every sheet's `status` in the
+     manifest `final`), goldens, `cli.py build <id>`, `cli.py validate <path>`, and
+     on a real watch through the **gyrotron-hw** skill.
    - M4 Ship - the **gyrotron-ship** skill.
 2. **Scope check** before any sizeable change, four questions in order: does a pillar
    lose if this is missing; would the game be ruined if this stayed bland; does the
@@ -30,7 +32,10 @@ when there is no GDD yet, the **gyrotron-design** skill comes first.
 3. **Quality budget** 75 / 20 / 5: name the fifth of the game that gets polish; the rest
    needs only to not be bad.
 4. **Track** by updating the milestone lines and the art production log. No further
-   documents.
+   documents. The final art replaces the MVP set sheet by sheet: a finished sheet is
+   generated from its prompt file and its sketch, lands in `assets/` under the same
+   name, and its `status` turns `final` in the manifest and in the log - the code does
+   not change.
 
 ## The readiness check
 
@@ -40,6 +45,9 @@ when there is no GDD yet, the **gyrotron-design** skill comes first.
    - The MVP checklist is done; nothing from the cut list is built.
    - Each milestone has a verdict.
    - Art was seen in the build; the grayscale test passed.
+   - No sheet in `assets/` is still an MVP placeholder (every `status` in the
+     manifest's `mvp` blocks is `final`), or the user accepted it as it is.
+   - Every file in `assets/` is a sheet of the manifest with a prompt file.
    - Target-versus-actual differences in the art log are explained.
    - Every event in the game has a sound-list row.
    - Start, gameplay and result screenshots exist and read as stills.

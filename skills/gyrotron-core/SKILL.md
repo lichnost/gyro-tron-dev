@@ -39,9 +39,14 @@ python tools by hand.
    `cli.py compile <id>` -> `cli.py shot <id> "<script>"` -> look at the PNGs -> fix.
    Repeat.
 6. Polish: tones for actions, the banner for GAME OVER / LEVEL N, saves for best scores,
-   `keep_awake` only while the player is mid-action. Art (sprites, the game icon) is
-   drawn by hand - this plugin ships no image-generation tools. What to draw and which
-   tone belongs to which event is in the game's `docs/ART.md` and `docs/SOUND.md`.
+   `keep_awake` only while the player is mid-action. The first playable runs on the
+   game's MVP set (`art/mvp/`, copied into `assets/` under the sheets' final names):
+   a sheet that exists in `docs/art-prompts/sheets.json` is loaded from `assets/` by
+   that name and never drawn in code instead, so the final art replaces it file for
+   file. A new sheet is added to the manifest, given a placeholder in `draw.py` and a
+   prompt file first. What to draw and which tone belongs to which event is in the
+   game's `docs/ART.md` and `docs/SOUND.md`; this plugin ships no image-generation
+   tools.
 7. Ship - the **gyrotron-ship** skill owns the end: `cli.py build`, `cli.py validate`,
    optional `cli.py install` and the on-device chain (`gyrotron-hw`) when a watch is
    attached, then a short report.

@@ -2,7 +2,8 @@
 
 The art concept, written before anything is drawn. A person, a script or an external
 tool produces from it alone, so it must be enough on its own. All sizes are targets in
-canvas pixels at the stated scale; the production log at the bottom records actuals.
+canvas pixels at the stated scale; the manifest `docs/art-prompts/sheets.json` holds
+them once they are fixed, and the production log at the bottom records actuals.
 
 ## Style statement
 One line, 5-7 sensory keywords - shape, light, temperature, density, mood - then two
@@ -59,7 +60,7 @@ What sits at the centre, on the ring, on the rim. The chord narrows fast
 
 ## Objects
 One block per class - this is the spec a sheet is drawn from. Only MVP objects get a
-full block; placeholder-only art gets a keyword line and its palette roles.
+full block; an object outside the MVP gets a keyword line and its palette roles.
 
 *ball*, *gate*, *hazard* - one block each:
 - File: `<name>.png` - one file per class, name at most 15 bytes
@@ -70,17 +71,32 @@ full block; placeholder-only art gets a keyword line and its palette roles.
 - Colours: the palette roles used
 - Silhouette: one sentence
 
+## MVP art
+The MVP set, `games/<id>/art/mvp/` (`references/mvp-art.md`): a placeholder and a zone
+sketch for every sheet, drawn by the game's own `art/mvp/draw.py` from the manifest
+`docs/art-prompts/sheets.json`, and no generated picture. The placeholders are what
+`assets/` carries until a final set exists. One row a sheet: what its placeholder is,
+by palette role, and whether its sketch is always given to the generation or only when
+the text route fails. Then the checks the placeholder set is held to, and the ones
+that are red on it by design.
+
+| Sheet | The placeholder, by palette role | Takes a sketch |
+|---|---|---|
+
 ## Asset prompts
 One prompt file per sheet, kept under `docs/art-prompts/` beside this document and
 listed here as a registry - the file is the only copy of a prompt, hand-edited in the
 file, never duplicated into ART.md so the two cannot drift. Each file carries the
-self-contained block (style, palette with hex, canvas, silhouette, states, facing,
-anchor, format, feel - `references/asset-prompts.md`), a generation log that records
-every run - date, sheet, generator, seed and the prompt that actually fed it - and
-verbatim snapshots of any earlier prompt that generated a sheet. Copy the file whole
-into an image generator; placeholder-only art gets no file - a prompt is a promise to
-draw.
+Parameters table, the self-contained body (style, palette with hex, canvas, silhouette,
+states, facing, anchor, format, feel - `references/asset-prompts.md`), the sheet's zone
+sketch, the ready calls of every generator, a generation log that records every run -
+date, sheet, generator, seed and the prompt that actually fed it - and verbatim
+snapshots of any earlier prompt that generated a sheet. Every sheet of the MVP has its
+file complete before the first playable; an object outside the MVP gets no file - its
+prompt is a promise to draw. `docs/art-prompts/sheets.json` is the manifest: the
+sheets' sizes, frames, pivots and geometry, and each sheet's `mvp` block.
 
+- `docs/art-prompts/sheets.json` - the manifest
 - `docs/art-prompts/<name>.md` - one per sheet: ball, spike, and the icon
 
 ## Tiles and backgrounds
@@ -108,7 +124,8 @@ sentences that turn a reader's eye into the game.
 
 ## Production log
 Actual values as sheets are made, next to the targets. The Final prompt column names
-the file whose block generated the sheet.
+the file whose block generated the sheet. Status is `mvp` while only a placeholder of
+the sheet exists and `final` once a finished sheet is in a set folder.
 
-| File | Target frames | Actual frames | Final prompt | Note |
+| File | Target frames | Actual frames | Status | Final prompt | Note |
 |---|---|---|---|

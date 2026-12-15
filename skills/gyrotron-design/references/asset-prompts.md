@@ -19,14 +19,17 @@ hand-edited in place and never duplicated into ART.md, so the two cannot drift. 
 skeleton is `assets/art-prompt-template.md`; a file has these parts:
 
 - **Parameters** - one table: the tool, the canvas and the cell, the frames, how the
-  palette reaches the sheet, the init picture, and the seed of every generator that
-  has a call below.
+  palette reaches the sheet (it does not: no generator takes a forced palette - the
+  finishing puts the pixels on the game's palette), the init picture, and the seed of
+  every pass that has a call below.
 - **Prompt body** - the brief, self-contained, copied whole to generate.
 - **Sketch** - the sheet's zone sketch of the MVP set and what zones it has; its
   legend is in the manifest.
-- **A section a generator** - the call, ready to send: the tool, the route, the seed,
-  the frozen parameters, the text. A project with a local model and a pixel-art API
-  has two.
+- **A section a pass** - the call, ready to send, named for the pass it belongs to:
+  `## Kokon prompt` (the local pass: the route, the quality, the seed, the text) and
+  `## Pixellab call` (the render pass: the command, its frozen parameters, the seed,
+  the retry rule). A project with a different local model or renderer renames the
+  sections to the tool it uses; the shape stays.
 - **Generation log** - one row per run: date, sheet, generator, seed, and which prompt
   fed it (the current body, or a snapshot below).
 - **Prompt snapshots** - the verbatim text of any earlier prompt that generated a
@@ -85,27 +88,18 @@ bytes; the generator sees the circle and the budget, the finishing keeps them.
 ## The manifest
 
 `sheets.json`, beside the prompt files, is where the sheets' numbers live once, so a
-prompt, a placeholder and a finished sheet cannot disagree about them:
-
-- The canvas, its centre and the safe radius; the palette; the roles (a role is a
-  name for a colour: a colour may carry several).
-- One entry a sheet: `file` (the name the game loads it by, at most 15 bytes),
-  `class` (`background`, `sprite`, `cycle`, `strip`, `fx`, `icon`), `cell`, `frames`,
-  the size a picture is generated at, the roles the finished sheet may hold.
-- The geometry: for a background its field, its calm radius, its anchors and the flat
-  widget zones; for a pivoting part its `pivot`.
-- The `mvp` block of a sheet in the set: its status, its placeholder, its sketch and
-  the sketch's legend (`references/mvp-art.md`).
-
-A size is changed in the manifest first; the prompt's Parameters table, the
-placeholder and the code follow.
+prompt, a placeholder and a finished sheet cannot disagree about them. Its keys and
+its rules are `references/art-manifest.md`; what changes here is what a prompt file
+reads: `file` (at most 15 bytes), `class`, `cell`, `frames`, the generation canvas,
+the sheet's `roles`, the `mvp` block. A size is changed in the manifest first; the
+prompt's Parameters table, the placeholder and the code follow.
 
 ## Judging the result
 
-The generated image becomes a source for the Aseprite pass, not a finished sheet. It
-passes when: the silhouette agrees with the object's spec, the colours come from the
-listed roles only, the pixel grid is the game's scale, and the feel phrase still
-survives on the sprite. Everything the spec says and the prompt does not carry is a
-missing fact in the prompt, not a generator's fault - a prompt that needs the rest of
-the document has already failed. Every run that keeps a sheet is recorded in the
-file's generation log; a sheet whose prompt text is not stored did not happen.
+The verdict on every generated picture is a person's - the eye scores it, names the
+defects, and the user approves it; nothing is picked without an explicit yes
+(`references/art-pass-local.md` for the draft's five criteria, `references/art-pass-render.md`
+for the render). Everything the spec says and the prompt does not carry is a missing
+fact in the prompt, not the reader's fault - a prompt that needs the rest of the
+document has already failed. Every run that keeps a sheet is recorded in the file's
+generation log; a sheet whose prompt text is not stored did not happen.

@@ -89,28 +89,28 @@ middle ring.
 
 ## Palette by role
 
-| Role | Hex | Grayscale | Used for | Fixed or recoloured |
-|---|---|---|---|---|
-| void | #000000 | 0 | the scene itself; nothing draws over it but shapes meant to float | fixed |
-| panel | #0a0c16 | 12 | banner and result backing | fixed |
-| floor | #14161f | 22 | the maze floor tint | fixed |
-| spike-dark | #3a120a | 29 | the dark half of a spike | fixed |
-| floor-deco | #1a2029 | 31 | sparse floor pips | fixed |
-| wall | #20222e | 35 | ring bodies | fixed |
-| ball-line | #3d2f0a | 47 | the ball's outline - its own index, never 0 | recoloured |
-| wall-edge | #343a4d | 58 | ring edge arcs | fixed |
-| track | #3d4358 | 68 | the corridor between rings | fixed |
-| gate-open | #2f8f8a | 114 | a gap's marker glow | fixed |
-| core-pulse | #3fae72 | 134 | the core's pulse ring | fixed |
-| spike | #ff5a3c | 136 | spikes | fixed |
-| text-dim | #8c94b4 | 149 | secondary text | fixed |
-| ball-shade | #d8a41e | 164 | the ball's shaded half | recoloured |
-| warn | #e8a830 | 174 | stripes on a hop-able segment | fixed |
-| accent | #7ad0e8 | 185 | tap ripples, gap-pass flash | fixed |
-| ball | #f4c832 | 196 | the ball | recoloured |
-| core | #93ffe1 | 219 | the goal disc | fixed |
-| fx | #ffedbd | 237 | hop ring, win flare | recoloured |
-| text | #f6f8ff | 248 | title, timer digits | fixed |
+| Role | Hex | Grayscale | Used for |
+|---|---|---|---|
+| void | #000000 | 0 | the scene itself; nothing draws over it but shapes meant to float
+| panel | #0a0c16 | 12 | banner and result backing
+| floor | #14161f | 22 | the maze floor tint
+| spike-dark | #3a120a | 29 | the dark half of a spike
+| floor-deco | #1a2029 | 31 | sparse floor pips
+| wall | #20222e | 35 | ring bodies
+| ball-line | #3d2f0a | 47 | the ball's outline - its own index, never 0
+| wall-edge | #343a4d | 58 | ring edge arcs
+| track | #3d4358 | 68 | the corridor between rings
+| gate-open | #2f8f8a | 114 | a gap's marker glow
+| core-pulse | #3fae72 | 134 | the core's pulse ring
+| spike | #ff5a3c | 136 | spikes
+| text-dim | #8c94b4 | 149 | secondary text
+| ball-shade | #d8a41e | 164 | the ball's shaded half
+| warn | #e8a830 | 174 | stripes on a hop-able segment
+| accent | #7ad0e8 | 185 | tap ripples, gap-pass flash
+| ball | #f4c832 | 196 | the ball
+| core | #93ffe1 | 219 | the goal disc
+| fx | #ffedbd | 237 | hop ring, win flare
+| text | #f6f8ff | 248 | title, timer digits
 
 ## Scenes
 

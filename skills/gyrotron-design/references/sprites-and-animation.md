@@ -42,6 +42,7 @@ frames; the farthest is often one static frame.
 
 ## Variants
 
-A recoloured variant is a palette remap of one sheet, not a second sheet. Fixed and
-recoloured colours must not land close in the shared palette (see
-`platform-facts.md`).
+A recoloured variant is a palette remap of one sheet, not a second sheet. The master
+palette carries both the fixed and the recoloured colours
+(`references/art-palette.md`); what must not collide is their value - a remap that
+lands on the same value as what it stands against stops reading.

@@ -78,7 +78,9 @@ init of a render). It is read by a model, so it carries only what a model can ke
 
 A sketch is not drawn by hand in an editor unless a shape cannot be written down:
 it comes from the same script as the placeholder, at a larger scale, so the two cannot
-disagree about the layout.
+disagree about the layout. A sketch the pass corrects (an anchor moved, a slot added)
+is made the same way - as shapes from the manifest's numbers - and lives in the set
+folder's `kokon/sketches/`; the MVP sketch stays the call's input, untouched.
 
 ## The script
 
@@ -131,9 +133,14 @@ what `assets/` carries.
 
 - It does not generate: no local model, no paid call, no concept render of a sheet.
   The concept art prompt in ART.md is written, not run, unless the user asks for the
-  one concept picture.
+  one concept picture. Generation is the art route's work
+  (`references/art-pass-local.md` and on), with its own budget.
 - It does not judge a placeholder as art. It is looked at as the game shows it - in
-  the emulator, over its field, at its size - for silhouette, value and place.
+  the emulator, over its field, at its size - for silhouette, value and place. The
+  placeholders carry the layout, the palette roles and the geometry, not the finish:
+  what a finished picture is judged on (a rim drawn rich, a calm zone quiet) a
+  placeholder does not meet by design, and ART.md names which parts are
+  placeholder-grade on purpose.
 - It does not write a prompt after the fact. The prompt file of a sheet is finished
   before its placeholder is looked at, so the placeholder is checked against what the
   sheet will be, not the other way round.

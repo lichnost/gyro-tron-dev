@@ -3,7 +3,8 @@
 The CLI is the tool surface; this module is the one implementation of every step:
 the emulator (compile + deterministic screenshots), mktat.py packaging, the
 manager/tatlink install path and the .tat validator. Standard library only; Pillow
-is needed just for the placeholder icon create_game generates.
+is needed just for the placeholder icon create_game generates. The art route's tools
+are the scripts under tools/art/, run as they are by art_tool().
 
 The repo root is found by walking up from the working directory (marker:
 tools/mktat.py plus components/tat_api), or set GYROTRON_ROOT to point at the clone
@@ -445,6 +446,12 @@ def screenshot(a):
         args += ["--define", d]
     env = dict(os.environ)
     env.update({k: str(v) for k, v in (a.get("env") or {}).items()})
+    # A candidate art set is looked at in the game before it is promoted: each --asset stands
+    # one file in for a packaged one, and assets/ is never touched.
+    for stand_in in a.get("asset") or []:
+        if not isinstance(stand_in, str) or stand_in.count("=") != 1 or not all(stand_in.split("=")):
+            return {"error": "asset must be NAME=PATH, e.g. bg_field.png=games/<id>/art/set/bg_field.png"}
+        args += ["--asset", stand_in]
     t0 = time.time()
     try:
         r = subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, text=True,
@@ -505,6 +512,71 @@ def screenshot(a):
                          "ok": all(g["ok"] for g in greps) if greps else False}
         if written:
             out["ok"] = out["ok"] and out["golden"]["ok"]
+    return out
+
+
+# ---- the art route: the scripts under tools/art/, run as they are
+
+def art_tools():
+    """The art route's tools under the root's tools/art/ - the scripts with a command line,
+    each with the first line of its docstring. Read from the directory, so a tool added
+    there is callable without a change here."""
+    out = []
+    folder = p("tools", "art")
+    if not os.path.isdir(folder):
+        return out
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith(".py"):
+            continue
+        path = os.path.join(folder, name)
+        try:
+            text = _read(path)
+        except OSError:
+            continue
+        if '__name__ == "__main__"' not in text:
+            continue
+        doc = re.search(r'"""(.*?)(?:"""|$)', text, re.S)
+        first = " ".join(doc.group(1).strip().splitlines()[0].split()) if doc else ""
+        out.append({"tool": name[:-3], "path": path.replace("\\", "/"), "what": first})
+    return out
+
+
+def art_tool(a):
+    """One tool of the art route, run as it is: the arguments are the script's own and its
+    report is the script's own lines. The root is the working directory, so a relative
+    path means the same as in every other command. The tool's exit status is the verdict
+    (its checks failed) and reaches the caller as exit_code and ok; the report is kept
+    whole, because the lines naming what failed are what the call was for. Without a tool,
+    the list."""
+    tools = {t["tool"]: t for t in art_tools()}
+    if not tools:
+        return {"error": f"no tools/art under {ROOT or 'the root'} - the art route's tools "
+                         "are missing from this root"}
+    name = a.get("tool")
+    if not name:
+        return {"root": ROOT.replace("\\", "/"), "tools": list(tools.values()),
+                "note": "cli.py art <tool> <the tool's own arguments>; paths are relative to the root"}
+    if name not in tools:
+        return {"error": f"no art tool '{name}'", "tools": sorted(tools)}
+    args = a.get("args") or []
+    t0 = time.time()
+    # A child on Windows writes its output in the console code page unless told otherwise;
+    # the report carries names and paths, so both sides agree on UTF-8.
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    try:
+        r = subprocess.run([sys.executable, tools[name]["path"], *args], cwd=ROOT, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=600, env=env)
+        res = {"returncode": r.returncode, "stdout": r.stdout, "stderr": r.stderr}
+    except subprocess.TimeoutExpired:
+        res = {"returncode": -1, "stdout": "", "stderr": "timed out after 600s"}
+    except FileNotFoundError as e:
+        res = {"returncode": -1, "stdout": "", "stderr": f"not found: {e}"}
+    out = {"tool": name, "args": args, "ok": res["returncode"] == 0,
+           "exit_code": res["returncode"], "seconds": round(time.time() - t0, 1),
+           "stdout": res["stdout"], "stderr": res["stderr"]}
+    if "No module named" in res["stderr"]:
+        out["hint"] = ("The art route's tools need Pillow and numpy in this Python - "
+                       "the same packages the emulator loop needs.")
     return out
 
 

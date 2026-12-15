@@ -11,7 +11,9 @@ Layers:
    spec that runs ahead of the header, and duckhunt once wrote sheet_free calls
    against it that the watch refused. No GPU, no toolchain.
 2. The CLI - cli.py end to end, the way an agent calls it: `new` (a scratch game with
-   the placeholder icon within its 4096-byte budget), `list`, `constraints`.
+   the placeholder icon within its 4096-byte budget), `list`, `constraints`, and `art`
+   (the art route's tools: the list, the looking picture `review preview` makes, and the
+   pass log, which refuses a pass the human did not give in full).
 
 Artifacts land in build/selftest/ under the root and a scratch game games/selftest_tmp is
 removed again; the run leaves nothing behind on success or failure (finally blocks).
@@ -109,7 +111,7 @@ def cli(*args, timeout=120):
                           errors="replace", timeout=timeout, env=env)
 
 
-def test_cli():
+def test_cli(scratch):
     section("The CLI (cli.py end to end)")
     # A failed earlier run must not wedge this one - clean first.
     shutil.rmtree(os.path.join(ROOT, "games", "selftest_tmp"), ignore_errors=True)
@@ -134,6 +136,55 @@ def test_cli():
         r = cli("constraints")
         check("the constraints digest prints with the live export list",
               r.returncode == 0 and "memcpy" in r.stdout, r.stdout[:120])
+
+        # --- the art route's tools through the CLI: the list an agent picks a tool from,
+        #     then one sheet of a tiny manifest - a 4x4 red square in an 8x8 cell, held to
+        #     two colours and one piece.
+        from PIL import Image, ImageDraw
+        r = cli("art")
+        out = json.loads(r.stdout)
+        names = [t["tool"] for t in out.get("tools", [])]
+        check("cli.py art lists the art route's tools",
+              {"finish", "mkpalette", "review", "downscale", "passlog"} <= set(names),
+              str(names))
+        r = cli("art", "no-such-tool")
+        check("an unknown art tool is an error that names the tools",
+              "error" in json.loads(r.stdout), r.stdout[:200])
+
+        # The verdict is the human's; the tools make what the human looks at. review preview
+        # is the one looking image of a pass.
+        dot = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+        ImageDraw.Draw(dot).rectangle((4, 4, 11, 11), fill=(255, 0, 0, 255))
+        dot_path = os.path.join(scratch, "dot.png")
+        dot.save(dot_path)
+        look_path = os.path.join(scratch, "look.png")
+
+        def rel(*parts):
+            return os.path.relpath(os.path.join(scratch, *parts), ROOT).replace("\\", "/")
+
+        r = cli("art", "review", "preview", rel("dot.png"), "--out", rel("look.png"), "--scale", "8")
+        out = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
+        check("cli.py art review preview makes the picture the eye looks at",
+              out.get("ok") and os.path.isfile(look_path), (r.stderr or r.stdout)[:300])
+
+        # The pass log is where the route's one verdict rule is enforced: a pass is the
+        # eye's, given in full.
+        with open(os.path.join(scratch, "prompt.txt"), "w", encoding="utf-8") as f:
+            f.write("a red square\n")
+        record = ["art", "passlog", rel("pass.json"), "add", "--sheet", "dot", "--iteration", "1",
+                  "--prompt-file", rel("prompt.txt"), "--seed", "6000", "--image", "dot.png"]
+        r = cli(*record, "--eye", "identity=5", "--verdict", "pass")
+        out = json.loads(r.stdout)
+        check("the pass log refuses a pass whose eye scores are not all there and at least 4",
+              not out.get("ok") and "a pass is a vision verdict" in out.get("stderr", ""),
+              (r.stderr or r.stdout)[:300])
+        eyes = [w for c in ("identity", "orientation", "composition", "palette", "detail")
+                for w in ("--eye", c + "=5")]
+        r = cli(*record, *eyes, "--verdict", "pass", "--pick")
+        out = json.loads(r.stdout)
+        check("a pass given in full is recorded, and named the pick",
+              out.get("ok") and os.path.isfile(os.path.join(scratch, "pass.json"))
+              and "the pick" in out.get("stdout", ""), (r.stderr or r.stdout)[:300])
     finally:
         shutil.rmtree(os.path.join(ROOT, "games", "selftest_tmp"), ignore_errors=True)
 
@@ -145,7 +196,7 @@ def main():
     os.makedirs(scratch, exist_ok=True)
     try:
         test_offline(scratch)
-        test_cli()
+        test_cli(scratch)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     print("\n" + ("ALL OK" if not FAILURES else f"FAILED: {len(FAILURES)} - " + ", ".join(FAILURES)))

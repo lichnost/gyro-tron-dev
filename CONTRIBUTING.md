@@ -15,8 +15,8 @@ Everything else takes outside PRs:
 - `cli.py` — the command-line toolkit; its implementations live in `toolkit.py` beside
   it (with `tatref.py` holding the game template and the constraint digest), so a
   workflow change touches one place.
-- `skills/` — the six SKILL.md files, with the design skill's `assets/` templates and
-  `references/` guides beside them.
+- `skills/` — the SKILL.md files, with the design skill's `assets/` templates and
+  `references/` guides and the pixellab skills' `pixlab.py` beside them.
 - The docs at the repo root.
 
 ## The acceptance gate

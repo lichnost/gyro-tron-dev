@@ -32,10 +32,11 @@ when there is no GDD yet, the **gyrotron-design** skill comes first.
 3. **Quality budget** 75 / 20 / 5: name the fifth of the game that gets polish; the rest
    needs only to not be bad.
 4. **Track** by updating the milestone lines and the art production log. No further
-   documents. The final art replaces the MVP set sheet by sheet: a finished sheet is
-   generated from its prompt file and its sketch, lands in `assets/` under the same
-   name, and its `status` turns `final` in the manifest and in the log - the code does
-   not change.
+   documents. The final art is produced as a set by the **gyrotron-design** skill's
+   art route (its references carry the passes, the budget and the set-folder rules):
+   the set's sheets land in `assets/` file for file under the same names, and each
+   sheet's `status` turns `final` in the manifest and in the log - the code does not
+   change.
 
 ## The readiness check
 

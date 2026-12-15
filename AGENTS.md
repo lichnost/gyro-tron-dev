@@ -12,12 +12,12 @@ the docs).
   not by an agent. It is exported from the firmware repository; a hand edit is
   silently overwritten by the next export and hides the real fix. If something in
   `sdk/` looks wrong, say so in the report instead of patching it.
-- `cli.py`, `toolkit.py`, `tatref.py` and `skills/` are the editable code — the six
-  SKILL.md files, plus the design skill's `assets/` templates and `references/` guides;
-  `cli.py` is the tool surface, `toolkit.py` is what each command does, `tatref.py`
-  holds the game template and the constraint digest — a step exists in exactly one
-  place. The self-test is the acceptance gate: `python selftest.py` after any change
-  there.
+- `cli.py`, `toolkit.py`, `tatref.py` and `skills/` are the editable code — the SKILL.md
+  files, plus the design skill's `assets/` templates and `references/` guides and the
+  pixellab skills' `pixlab.py`; `cli.py` is the tool surface, `toolkit.py` is what each
+  command does, `tatref.py` holds the game template and the constraint digest — a step
+  exists in exactly one place. The self-test is the acceptance gate: `python
+  selftest.py` after any change there.
 - Everything disposable goes under `sdk/build/` (gitignored): emulator runs,
   screenshots, packed `.tat` files, a scratch game being debugged, throwaway scripts in
   their own `sdk/build/<name>/` directory. Games created by agents live in
@@ -27,8 +27,8 @@ the docs).
 ## What you can run here
 
 - `python selftest.py` — golden compare, export-list parse, doc-drift check, and the
-  CLI end to end (a scratch game through `cli.py new`, `list`, `constraints`). Needs
-  Pillow + numpy in the active Python.
+  CLI end to end (a scratch game through `cli.py new`, `list`, `constraints`, and the
+  art tools through `cli.py art`). Needs Pillow + numpy in the active Python.
 - The emulator against any game in `sdk/games/`:
   `python sdk/tools/emu/emu.py play <game>`, `shot <game> "<script>"`, `sheet` —
   see `sdk/tools/emu/README.md`. Console screens work too (`@boot`, `@power`,

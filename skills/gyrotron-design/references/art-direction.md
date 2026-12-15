@@ -37,12 +37,19 @@ exist.
 
 - Value before hue: sort the roles by grayscale luminance (`0.299R + 0.587G + 0.114B`)
   first, hues second.
-- 5-7 base hues as a starting figure; more means the palette is doing the design's job.
-- 60-30-10 within a sprite: 60% body, 30% shade, 10% accent.
 - Roles, not objects: background at the lowest saturation and contrast; midground never
   matching a gameplay object's value; gameplay objects at the highest contrast;
-  hazards the strongest; accent at most 10% of a sprite; UI and feedback get their own
-  roles.
+  hazards the strongest; UI and feedback get their own roles.
+- **A role names a colour for the prompts, not a ration.** The prompts carry the ramps
+  the art speaks in ("steel night #081829 -> steel mid #52718B -> steel shine #ACC6E6");
+  the watch's palette itself is built wide - 256 entries, every colour the renders
+  need, made by `cli.py art mkpalette` after the renders exist
+  (`references/art-palette.md`). The finishing snaps every pixel to it. What keeps the
+  art consistent is the value structure and the role vocabulary, not a colour count.
+- The finishing snaps every pixel of a sheet to its manifest roles: a tone the roles
+  do not carry is lost there. A background's roles span a dark shadow, a mid and a
+  light tone of each of its materials - a rim is read through value, and a role set of
+  few tones flattens it.
 - True black is the scene itself; anything that must read as a shape on it is
   near-black, one step up, with its own palette index.
 - Avoid pure saturated red and blue on black - they buzz and smear.

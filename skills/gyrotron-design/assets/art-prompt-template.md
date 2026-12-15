@@ -7,16 +7,17 @@ pivoting part, a baked sheet, a byte budget).
 
 | Name | Value | Notes |
 |---|---|---|
-| tool | <the call under the generator sections> | one attempt a sheet, retries on a failed check |
+| tool | <the call under the pass sections> | one attempt a sheet, retries on what the eye names |
 | width | <canvas width> | the size a picture is generated at; the game's cell when they differ |
 | height | <canvas height> |  |
 | cell | <cell> | the finished sheet's frame |
 | frames | <count> | one row of equal frames |
-| palette | <none, or the roles by name> | how the palette reaches the sheet |
+| palette | none | no generator takes a forced palette; the finishing puts the pixels on the game's palette |
 | init | <the sketch, a draft, or none> | the picture the call starts from |
 | seed | <seed_base + offset> | the render pass; the local pass has its own line |
-| <generator> seed | <number> | a line a generator |
-| <generator> route | <text, the zone sketch, an inpaint> | see `mvp.sketch_route` in the manifest |
+| kokon seed | <number> | the local pass (`references/art-pass-local.md`) |
+| kokon route | <text, the zone sketch, an inpaint> | see `mvp.sketch_route` in the manifest |
+| pixellab seed | <number> | the render pass (`references/art-pass-render.md`); retries add 100 |
 
 ## Prompt body
 
@@ -30,16 +31,19 @@ becomes, in the words of the sketch's legend.>
 `art/mvp/sketches/<name>.png` - the zone sketch of the MVP set: what zones it has.
 Its legend is `mvp.legend` of this sheet in `sheets.json`.
 
-## <Generator> prompt
+## Kokon prompt
 
-The call of the local pass, ready to send: the tool, the route, the quality, the seed,
-and the text in a block. Iterations are not kept here - they are in the pass's log.
+The call of the local pass, ready to send: the tool (`generate_image`, `edit_image` of
+the sketch, or `inpaint_image`), the quality, the seed, and the text in a block.
+Iterations are not kept here - they are in the pass's log.
 
     <the text sent to the model>
 
-## <Generator> call
+## Pixellab call
 
-The call of the render pass, ready to send: the tool and its frozen parameters.
+The call of the render pass, ready to send: the command, its frozen parameters
+(`references/art-pass-render.md`), the seed, and the retry rule - a retry changes one
+thing, the seed or the strength by 100.
 
     <the call>
 

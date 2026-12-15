@@ -30,7 +30,7 @@ stated once per document.
 | Fact | Meaning for a concept |
 |---|---|
 | Palette index 0 is transparent in sprites and draws black | Outlines get their own index, never 0 |
-| All sheets on a canvas share one 256-entry palette | Plan the palette once for the whole game, by role; fixed and recoloured families must not have close colours |
+| All sheets on a canvas share one 256-entry palette, installed by one `canvas_set_palette` call before any `sheet_load` | The palette is built wide after the renders exist (`references/art-palette.md`); the concept names the roles and the ramps, not a colour count |
 | A sheet is equal frames side by side; alpha below half is transparent | One file per object class, one row of frames |
 | Left/right facing is `flip_x` | Draw one profile; mirrored poses are not frames |
 | The only font is 5x7 ASCII; anything else draws as `?` | Non-Latin text needs its own glyph sheet; lines must fit the chord |
@@ -38,7 +38,7 @@ stated once per document.
 | `assets/` is flat, every file in it is packed, names at most 15 bytes | Short stable names; a name is a contract between concept and code |
 | A package has at most 64 sections | About 61 assets; group frames into sheets |
 | Sound is `tone()` with square, triangle and noise, six voices, one mono PCM stream; no audio files | Sound is a list of events described by character, with starting tone values; recorded audio is a cut-list candidate |
-| The plugin ships no image-generation tools | The concept must be enough for a person, a script or an external tool to produce from |
+| A sheet the console loads is never drawn in code instead | Everything in the manifest is an asset first; code-drawn shapes are for what moves every frame |
 
 Everything else - the frame contract, memory, input, power - is in
 `cli.py constraints`.

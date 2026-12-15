@@ -20,7 +20,7 @@ git clone https://github.com/lichnost/gyro-tron-dev.git
 ```
 
 **As a plugin** (ZCode and other plugin-capable agents): install the clone as a plugin
-and you get the six skills — each one teaches the workflow and names the `cli.py`
+and you get the eight skills — each one teaches the workflow and names the `cli.py`
 command for its step, so nothing is loaded into the model's context until the skill is
 opened.
 
@@ -38,12 +38,13 @@ to the root it works on.
 | `new <id> <NAME> <author> [--accent R G B]` | a working tilt-game skeleton in `games/<id>/` |
 | `list` | the games in `games/`, plus what the local toolchain can do |
 | `compile <id>` | build for the PC emulator — the fastest honest check, no xtensa needed |
-| `shot <id> "<script>"` | run headless and capture screenshots (`--seed`, `--fresh`, `--define`, `--env K=V`, `--golden`, `--update-golden`, `--golden-tol`) |
+| `shot <id> "<script>"` | run headless and capture screenshots (`--seed`, `--fresh`, `--define`, `--env K=V`, `--asset NAME=PATH`, `--golden`, `--update-golden`, `--golden-tol`) |
 | `build <id> [--skin DIR]` | pack into `build/<id>.tat`, check the frozen export list, validate |
 | `validate <path>` | magic, CRCs, api version, icon of a `.tat` |
 | `install <path>` | validate + install to a connected watch |
 | `log [--port P]` | the tail of a connected watch's log over USB |
 | `watch [--port P]` | drive the watch: `--game`, `--script`, `--shot`, `--rescan`, `--reboot`, `--serial` |
+| `art <tool> ...` | one of the art route's tools under `tools/art/` (`finish`, `mkpalette`, `review`, `downscale`, `passlog`), run as it is; paths are relative to the root |
 | `constraints` | print the platform's hard-rules digest |
 
 The CLI finds the root the way every tool here does: walking up from the working
@@ -72,7 +73,7 @@ a built `sdk/build/<id>.tat` that passes `cli.py validate`.
 | `cli.py` | The toolkit on the command line (see above) |
 | `toolkit.py`, `tatref.py` | What each command does, and the reference material it serves |
 | `selftest.py` | The self-test — the acceptance gate for a change (see CONTRIBUTING) |
-| `skills/` | `gyrotron-core`, `gyrotron-build-test`, `gyrotron-design`, `gyrotron-prod`, `gyrotron-ship`, `gyrotron-hw` |
+| `skills/` | `gyrotron-core`, `gyrotron-build-test`, `gyrotron-design`, `gyrotron-prod`, `gyrotron-ship`, `gyrotron-hw`, `pixellab-render`, `pixellab-touchup` |
 
 Every path a command takes or returns is relative to the root, and the root is `sdk/`
 in a standalone install: `new` writes `games/<id>/`, `build` writes
@@ -83,19 +84,24 @@ against the same root, not against the agent's working directory.
 
 **Skills** — `gyrotron-core` — the end-to-end workflow and the hard rules;
 `gyrotron-build-test` — the compile-screenshot-fix loop; `gyrotron-design` — the game
-concept as a one-page GDD plus the art and sound documents in `games/<id>/docs/`;
+concept as a one-page GDD plus the art and sound documents in `games/<id>/docs/`, and
+the art route that produces the final set from them (a free local prompt pass judged
+by a person, a paid Pixel Lab render from that picture as init, the widest palette the
+renders need, a classical finishing; `references/art-*.md` carry it);
 `gyrotron-prod` — milestones, the scope check, the readiness check; `gyrotron-ship` —
-package, validate, install; `gyrotron-hw` — a real watch over USB. Each step is a
-`cli.py` command (see the table above); under the hood the CLI wraps the repo's own
-tools — `tools/emu/emu.py`, `tools/mktat.py`, `tools/hw_debug.py`, the manager app.
-
-Game art (sprites, icons, backgrounds) is drawn by hand into `games/<id>/assets/` —
-no image-generation tools ship with this plugin.
+package, validate, install; `gyrotron-hw` — a real watch over USB;
+`pixellab-render` / `pixellab-touchup` — the render pass's API (paid; needs
+`PIXELLAB_TOKEN`). Each step is a `cli.py` command (see the table above); under the
+hood the CLI wraps the repo's own tools — `tools/emu/emu.py`, `tools/mktat.py`,
+`tools/hw_debug.py`, `tools/art/`, the manager app.
 
 ## Requirements
 
-- Python 3 with Pillow (icon generation) and numpy (golden-image compare); `pyserial`
-  is optional (port diagnostics). No other packages.
+- Python 3 with Pillow and numpy (the placeholder icon, the golden compare, and the
+  art route's tools); `pyserial` is optional (port diagnostics). No other packages.
+  The art route's paid pass also needs `PIXELLAB_TOKEN` in the environment, and its
+  local pass a running local image model - both only when art is produced; everything
+  else works without them.
 - A C++ compiler for the emulator (MSVC on Windows is found automatically, gcc/clang
   elsewhere).
 - The xtensa toolchain (`~/.espressif` or `C:\Espressif\tools\xtensa-esp-elf`) only

@@ -39,7 +39,9 @@ wait_log "<regex>" [timeout_s]                run frames until the game logs a m
 Same script + same `--seed` = same pixels every time - that is what makes a shot a
 regression test. Saves persist between runs in `build/emu/<game>/save.txt`; pass
 `--fresh` to start clean. `--env EMU_BATTERY=55 --env EMU_CHARGING=1` sets the battery
-the console screens show.
+the console screens show. `--asset <sheet>=<path>` stands a file in for one the game
+packages - how a candidate art set is looked at in the game before it is promoted
+(the **gyrotron-design** skill's art route); `assets/` is never touched.
 
 Prefer `wait_pixel`/`wait_log` over hardcoded `wait`s: scripts keyed to what is on
 screen (or to the game's own log lines) survive retiming and reroll tweaks; fixed

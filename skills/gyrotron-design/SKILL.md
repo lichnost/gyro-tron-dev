@@ -3,7 +3,9 @@ name: gyrotron-design
 description: |
   Use when defining a Gyro-Tron game before or while it is built - "come up with a game",
   "write a GDD", "what is in the MVP", "design the art style", "the palette", "sprite
-  spec", "what is on each screen", "design the sounds", "icon concept".
+  spec", "what is on each screen", "design the sounds", "icon concept", and when
+  producing the game's art - "generate the art", "the final art set", "make the
+  sheets", "run the art passes", "build the palette", "finish the set".
 ---
 
 # From idea to a fixed scope
@@ -11,9 +13,11 @@ description: |
 You turn a pitch into the three documents a Gyro-Tron game is then built from - the GDD,
 the art concept and the sound concept, written into `games/<id>/docs/` before anything is
 drawn or coded, and the MVP set is drawn from it: a placeholder and a zone sketch for
-every sheet, and the prompt every final picture is generated from. Art is produced
-later by a person, a script or an external tool working from these documents and the
-sketches; this plugin ships no image-generation tools. Write to be
+every sheet, and the prompt every final picture is generated from. The final art is then
+produced by the art route - `references/art-pass-local.md`, `references/art-pass-render.md`,
+`references/art-palette.md`, `references/art-finish.md` - the local image model, the
+Pixel Lab render pass, the palette and the finishing; the route's tools are `cli.py art
+<tool>` and its rules are `references/art-set.md`. Write to be
 felt: every document describes the experience in words that paint before it fixes the
 numbers - a mood that cannot be pictured has nothing to draw, and the concept art
 prompt is only as vivid as the sentences that feed it. The device is a
@@ -47,7 +51,8 @@ written; everything else is in `cli.py constraints`.
    one prompt file per MVP sheet under `docs/art-prompts/`, from
    `assets/art-prompt-template.md` - complete at this stage (the body, the parameters,
    the seeds, the calls), hand-edited in the file; ART.md never duplicates a prompt
-   text. The sheets' numbers live once in the manifest `docs/art-prompts/sheets.json`.
+   text. The sheets' numbers live once in the manifest `docs/art-prompts/sheets.json`
+   (`references/art-manifest.md`).
 4. **Write the sound concept** from `assets/sound-template.md` to
    `games/<id>/docs/SOUND.md`, with `references/sound-design.md`. The character in words
    says how each sound feels - "a dull knock", not "a square blip".
@@ -66,8 +71,16 @@ written; everything else is in `cli.py constraints`.
    status as sheets are made.
 8. **Keep the three documents living.** A design change updates the document in the same
    change; a change outside the MVP goes through the **gyrotron-prod** skill.
-9. **Hand over** to the **gyrotron-core** skill, pointing at the game's `docs/` for what
-   to draw and which sound belongs to which event, and at `art/mvp/` for the set the
-   first playable runs on.
+9. **Produce the art** when the game is playable and the user says go: the three passes
+   of the art route on the game's prompt files - the local prompt pass
+   (`references/art-pass-local.md`), the render from init
+   (`references/art-pass-render.md`, the **pixellab-render** skill), the palette
+   (`references/art-palette.md`) and the finishing (`references/art-finish.md`) - the
+   set folder, the budget and the defect-to-remedy table are
+   `references/art-set.md`. **Every picture is judged by a person, and approved by the
+   user** - a generation is a pick only after an explicit yes.
+10. **Hand over** to the **gyrotron-core** skill, pointing at the game's `docs/` for what
+    to draw and which sound belongs to which event, and at `art/mvp/` for the set the
+    first playable runs on.
 
 `assets/example-tilt-game.md` shows all three documents filled for one small game.

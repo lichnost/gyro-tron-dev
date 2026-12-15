@@ -47,6 +47,9 @@ def build_parser():
                    help="preprocessor symbol to build the game with (repeatable)")
     p.add_argument("--env", action="append", default=[], metavar="K=V",
                    help="extra environment variable (repeatable), e.g. EMU_BATTERY=55")
+    p.add_argument("--asset", action="append", default=[], metavar="NAME=PATH",
+                   help="stand a file in for one the game packages, e.g. "
+                        "bg_field.png=games/<id>/art/set/bg_field.png (repeatable)")
     p.add_argument("--golden", nargs="?", const=True, default=None,
                    help="compare every shot against games/<id>/tests/golden/ (a value = a custom directory)")
     p.add_argument("--update-golden", action="store_true",
@@ -77,6 +80,11 @@ def build_parser():
     p.add_argument("--serial", help='input to send (e.g. "app=3") or "" for none, then print raw UART')
     p.add_argument("--seconds", type=float, default=20, help="how long --serial listens")
 
+    p = sub.add_parser("art", help="one of the art route's tools (tools/art/), run as it is")
+    p.add_argument("tool", nargs="?", help="validate, finish, mkpalette, review, downscale, passlog")
+    p.add_argument("args", nargs=argparse.REMAINDER, metavar="...",
+                   help="the tool's own arguments; paths are relative to the root")
+
     sub.add_parser("constraints", help="print the platform's hard-rules digest")
 
     return ap
@@ -96,7 +104,7 @@ def main():
         "compile": toolkit.compile_game, "shot": toolkit.screenshot,
         "build": toolkit.build_package, "validate": toolkit.validate_package,
         "install": toolkit.install_to_watch, "log": toolkit.get_log,
-        "watch": toolkit.watch_control,
+        "watch": toolkit.watch_control, "art": toolkit.art_tool,
     }[cmd]
     print(json.dumps(run(a), indent=2, ensure_ascii=False))
 

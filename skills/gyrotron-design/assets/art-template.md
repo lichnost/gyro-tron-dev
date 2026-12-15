@@ -1,9 +1,9 @@
 # ART: <game name>
 
-The art concept, written before anything is drawn. A person, a script or an external
-tool produces from it alone, so it must be enough on its own. All sizes are targets in
-canvas pixels at the stated scale; the manifest `docs/art-prompts/sheets.json` holds
-them once they are fixed, and the production log at the bottom records actuals.
+The art concept, written before anything is drawn. The art route produces from it alone
+(`references/art-pass-local.md` and on), so it must be enough on its own. All sizes are
+targets in canvas pixels at the stated scale; the manifest `docs/art-prompts/sheets.json`
+holds them once they are fixed, and the production log at the bottom records actuals.
 
 ## Style statement
 One line, 5-7 sensory keywords - shape, light, temperature, density, mood - then two
@@ -32,12 +32,14 @@ object stops.
 
 ## Palette by role
 One row per role - a role is what a colour is for, not which object owns it. Grayscale
-luminance is `0.299R + 0.587G + 0.114B`; sort by it before looking at hues. Mark each
-role fixed (one index for the whole game) or recoloured (a per-sheet remap); the two
-families must not land close in the palette.
+luminance is `0.299R + 0.587G + 0.114B`; sort by it before looking at hues. The roles
+are the vocabulary the prompts and the finishing speak: the prompts name the ramps
+("steel night -> steel mid -> steel shine", hex included), and the watch's palette
+itself is built wide after the renders exist (`references/art-palette.md`) - what the
+design fixes here is the value structure, not a colour count.
 
-| Role | Hex | Grayscale | Used for | Fixed or recoloured |
-|---|---|---|---|---|
+| Role | Hex | Grayscale | Used for |
+|---|---|---|---|
 
 ## Scenes
 One row per game state. Name each state's emotion - the breath before the run, the
@@ -77,8 +79,8 @@ sketch for every sheet, drawn by the game's own `art/mvp/draw.py` from the manif
 `docs/art-prompts/sheets.json`, and no generated picture. The placeholders are what
 `assets/` carries until a final set exists. One row a sheet: what its placeholder is,
 by palette role, and whether its sketch is always given to the generation or only when
-the text route fails. Then the checks the placeholder set is held to, and the ones
-that are red on it by design.
+the text route fails. Then what the placeholders carry on purpose, and what they do
+not (the finish is judged on the final set, not here).
 
 | Sheet | The placeholder, by palette role | Takes a sketch |
 |---|---|---|
@@ -89,12 +91,14 @@ listed here as a registry - the file is the only copy of a prompt, hand-edited i
 file, never duplicated into ART.md so the two cannot drift. Each file carries the
 Parameters table, the self-contained body (style, palette with hex, canvas, silhouette,
 states, facing, anchor, format, feel - `references/asset-prompts.md`), the sheet's zone
-sketch, the ready calls of every generator, a generation log that records every run -
+sketch, the `## Kokon prompt` of the local pass and the `## Pixellab call` of the
+render pass - both ready to send - and a generation log that records every run -
 date, sheet, generator, seed and the prompt that actually fed it - and verbatim
 snapshots of any earlier prompt that generated a sheet. Every sheet of the MVP has its
 file complete before the first playable; an object outside the MVP gets no file - its
-prompt is a promise to draw. `docs/art-prompts/sheets.json` is the manifest: the
-sheets' sizes, frames, pivots and geometry, and each sheet's `mvp` block.
+prompt is a promise to draw. `docs/art-prompts/sheets.json` is the manifest
+(`references/art-manifest.md`): the sheets' sizes, frames, pivots and geometry, and
+each sheet's `mvp` block.
 
 - `docs/art-prompts/sheets.json` - the manifest
 - `docs/art-prompts/<name>.md` - one per sheet: ball, spike, and the icon
@@ -125,7 +129,8 @@ sentences that turn a reader's eye into the game.
 ## Production log
 Actual values as sheets are made, next to the targets. The Final prompt column names
 the file whose block generated the sheet. Status is `mvp` while only a placeholder of
-the sheet exists and `final` once a finished sheet is in a set folder.
+the sheet exists and `final` once a finished sheet of a set folder is the one in
+`assets/` (`references/art-finish.md`).
 
 | File | Target frames | Actual frames | Status | Final prompt | Note |
 |---|---|---|---|

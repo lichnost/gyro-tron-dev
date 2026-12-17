@@ -114,6 +114,8 @@ Rules each verified by a charged generation:
 - **Emblem icons: `pixen` at 208x208, then a 1px transparent border to the
   console's 210x210 - no resampling anywhere** - and a <=16-colour indexed
   encoding (one transparency entry) to clear the launcher's 4096-byte limit.
+  If the model draws the emblem on an opaque field of any flat colour:
+  flood-clear it from the frame's edges, then quantize.
 - **A dropped connection after the POST may leave a running, charged job with
   no job id** (there is no job-list endpoint; only `GET /background-jobs/<id>`).
   Wait a moment, check the balance, then resend - the lost job's image is gone,

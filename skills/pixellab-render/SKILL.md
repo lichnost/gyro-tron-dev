@@ -1,12 +1,13 @@
 ---
 name: pixellab-render
 description: |
-  Call the Pixel Lab v2 REST API for paid pixel-art generation - balance checks, sprite
-  generation from an init image (pixflux), text-only sprites (pixen), pixel-exact edits
-  (edit-image-pixen), image-to-pixelart conversion, text animation (pixminimax), job
+  Call the Pixel Lab v2 REST API for paid pixel-art generation - balance checks, sprites
+  from an init image and a text brief (edit-image-pixen, the pixen model), text-only
+  sprites (pixen), large images and backgrounds from a reference and a text brief
+  (generate-image-v2), image-to-pixelart conversion, text animation (pixminimax), job
   polling and download. Use when the render pass of a Gyro-Tron game's art set runs (the
-  gyrotron-design skill), or when a prompt file names create-image-pixflux,
-  create-image-pixen, edit-image-pixen, image-to-pixelart or animate-pixminimax, or
+  gyrotron-design skill), or when a prompt file names create-image-pixen,
+  edit-image-pixen, image-to-pixelart, generate-image-v2 or animate-pixminimax, or
   their underscored spellings.
 ---
 
@@ -63,15 +64,60 @@ python <plugin root>/skills/pixellab-render/scripts/pixlab.py balance
 # generations: 2000.0 of 2000.0 left
 ```
 
-## The five generation commands (1 generation each)
+## The generation commands
 
-| Command | Endpoint | Takes | Canvas rules |
-|---|---|---|---|
-| `pixflux` | `POST /create-image-pixflux` | description, optional init image (`--init`), optional forced palette (`--color` - never on this route, see below), hints, seed | both sides 16-400, **even**; area >= 1024 px (16x16 refused, 16x64 fine); multiples of 4 once area > 150x150 |
-| `pixen` | `POST /create-image-pixen` | description only - no init; the better model for tiny sprites | sides 16-768 and multiples of 4; area <= 512x512; below 32 the canvas is square (16, 20, 24, 28) |
-| `edit-pixen` | `POST /edit-image-pixen` | an image + a 1-500 char instruction; re-renders it in pixel style | input max 256 a side (crop, never rescale); sides multiples of 4; output area <= 256x256 |
-| `to-pixelart` | `POST /image-to-pixelart` | an image, `--size` (its size, <=2048) and `--out-size` (<=512); `--fixer` = faithful mode; `--init-strength` 0-999 (`--text-guidance` 1-20, `--seed`) | output <= 512x512 |
-| `animate` | `POST /animate-pixminimax` | a first frame (<=256x256) + a motion description (movement, not appearance); 4-40 frames, **multiple of 4**; optional `--direction`, `--view`, `--subject`, `--pose` (pass them explicitly - the model reads them from the image otherwise, and reads them badly) | 4-8 frames cost 1 generation at a sprite's canvas; longer clips cost more |
+**Routes of the render pass.** Sprites and strips go through **`edit-pixen`** -
+pixen with an init image and a text brief. Backgrounds and large images go through
+**`v2`** (`generate-image-v2`, reference image + text); pure text-to-image is
+**`pixen`**. `to-pixelart --fixer` stays the faithful-conversion fallback. Cycles
+stay on `animate` (pixminimax).
+
+| Command | Endpoint | Takes | Cost | Canvas/limit rules |
+|---|---|---|---|---|
+| `edit-pixen` | `POST /edit-image-pixen` | an image (the local pass's draft) + a text brief; re-renders it in pixel style | 1 | input max 256 a side, multiples of 4; output area <= 256x256; **brief <= 500 chars** (422 otherwise, not charged) |
+| `v2` | `POST /generate-image-v2` | a description (<= 2000 chars) + optional `--reference` images (up to 4, the draft as composition guide) + `--style` + seed; `--with-background` for opaque grounds | **10-25** | output sides 16-688; answers as a job |
+| `pixen` | `POST /create-image-pixen` | description only - no init | 1 | sides 16-768, multiples of 4; area <= 512x512; below 32 the canvas is square (16, 20, 24, 28) |
+| `to-pixelart` | `POST /image-to-pixelart` | an image, `--size` (<=2048) and `--out-size` (<=512); `--fixer` = faithful mode; `--init-strength` 0-999 (`--text-guidance` 1-20, `--seed`) - **no text field on this endpoint** | 1 | output <= 512x512 |
+| `animate` | `POST /animate-pixminimax` | a first frame (<=256x256) + a motion description (movement, not appearance); 4-40 frames, **multiple of 4**; optional `--direction`, `--view`, `--subject`, `--pose` (pass them explicitly - the model reads them from the image otherwise, and reads them badly) | 1 (4-8 frames at a sprite's canvas) | |
+
+Rules each verified by a charged generation:
+
+- **`edit-pixen` keeps the pose and the layout of the draft reliably, but not its
+  alpha holes**: a cut-out shown as a key colour comes back filled. Holes through
+  a sheet are punched by the finishing from the manifest geometry; never asked of
+  the model. The brief shape that works: silhouette, palette hex codes, format,
+  style line, "keep the reference pose/layout" - and nothing more; 500 chars is
+  tight. Steel tends lighter than named (the finishing snap corrects); rust and
+  fire hold.
+- **A tiny sprite (16-24 px cell) is generated at its cell's own size**, never
+  shrunk by the finishing: the content shrink is an area average that smears a
+  16 px sprite into salt and pepper. `edit-pixen` takes a 16x16 input and answers
+  at that size; animate the cycle from that pose and the frames come back at
+  16x16 too.
+- **`v2` reads the reference image as the composition to keep** - "Keep the
+  composition and the subjects unchanged" in the brief works. A reference also
+  drags its **palette**, not only its composition: regenerating an emblem with
+  its old dull picture as the reference came back muted despite a brief full of
+  bright hex codes; for a recolour, go text-only.
+- **A `v2` answer may carry a white frame a few pixels wide around the picture.**
+  The finishing's resize turns it into a visible white ring on the sheet: crop
+  the variant to the bounding box of the not-near-white pixels before finishing.
+- **A forced palette (`--color`) returns black pictures**: every opaque pixel
+  comes back pure black under a correct silhouette alpha, at any canvas and
+  strength. The game's palette is applied by the finishing snap instead.
+- **`to-pixelart` takes no text** - its only textual knob is
+  `text_guidance_scale`, the strength of the pixel-art style, not a prompt.
+- **Pixel art is resampled NEAREST at an integer ratio, never LANCZOS/BOX**:
+  interpolating filters blend colours into pixels that are on no palette entry,
+  and the snap scatters them as dithering speckle. At a non-integer ratio a BOX
+  average plus orphan cleanup is the fallback.
+- **Emblem icons: `pixen` at 208x208, then a 1px transparent border to the
+  console's 210x210 - no resampling anywhere** - and a <=16-colour indexed
+  encoding (one transparency entry) to clear the launcher's 4096-byte limit.
+- **A dropped connection after the POST may leave a running, charged job with
+  no job id** (there is no job-list endpoint; only `GET /background-jobs/<id>`).
+  Wait a moment, check the balance, then resend - the lost job's image is gone,
+  the resend is a fresh charge.
 
 Hint enums (weakly guiding, pass only what a tool's schema lists):
 `--view` `side|low top-down|high top-down`; `--direction`
@@ -84,26 +130,21 @@ Recipes, in the shapes the render pass uses (a game's prompt file carries each c
 ready to send, under `## Pixellab call`):
 
 ```
-# a sprite from the local pass's draft: the draft as init, strength 300, no forced
-# palette (the finishing snaps the pixels to the game's palette):
-python .../pixlab.py pixflux --description-file prompt.txt --size 32x32 \
-  --init init/player.png --init-strength 300 --no-background \
-  --view "high top-down" --outline "single color outline" \
-  --shading "basic shading" --detail "low detail" --seed 8006 \
+# a sprite from the local pass's draft: the draft as the init, a <=500-char brief:
+python .../pixlab.py edit-pixen --image init/player.png \
+  --description-file briefs/player.txt --no-background --seed 8006 \
   --out variants/player/v0.png --raw variants/player/v0.json
 
-# a faithful pixel-art conversion of a background draft (image-to-pixelart) - the
-# route for backgrounds; a retry steps the strength by 100 or the seed by 100:
+# a background: the draft as the reference image, the brief <=2000 chars:
+python .../pixlab.py v2 --description-file briefs/bg_field.txt --size 256x256 \
+  --reference init/bg_field.png --with-background --seed 8000 \
+  --out variants/bg_field/v0.png --raw variants/bg_field/v0.json
+
+# a faithful pixel-art conversion fallback (image-to-pixelart); a retry steps
+# the strength by 100 or the seed by 100:
 python .../pixlab.py to-pixelart --image init/bg_field.png \
   --size 236x236 --out-size 236x236 --fixer --init-strength 300 --seed 8000 \
   --out variants/bg_field/v0.png
-
-# a background the conversion must not keep faithful to (its draft's field is outside
-# its luminance band): the reinterpretation route, on a JPEG copy of the draft, with a
-# short brief that says what to keep:
-python .../pixlab.py edit-pixen --image init/bg_field.jpg \
-  --description "Keep the layout, the rim and the footing; a brighter open field" \
-  --with-background --seed 8000 --out variants/bg_field/vF0.png
 
 # a walk cycle from a posed sprite (animate): returns the input frame + the
 # generated frames, all saved into out-dir in order
@@ -121,7 +162,7 @@ unless a document asks for a URL form.
 
 ## Sync and async calls, and jobs
 
-`pixflux`, `pixen`, `to-pixelart` answer inline in 10-60 s; `edit-pixen` and
+`pixen`, `to-pixelart` answer inline in 10-60 s; `edit-pixen` and
 `animate` return a job id and take 1-6 minutes. The script handles both: it
 polls `GET /background-jobs/<id>` every 5 s until the job completes or fails,
 then decodes the images out of the result wherever they sit in the JSON. Set a

@@ -7,15 +7,13 @@ library only.
 usage:
   python pixlab.py balance
   python pixlab.py upload FILE
-  python pixlab.py pixflux --description-file F|--description S --size WxH
-                [--init F --init-strength N] [--color F] [--no-background]
-                [--view V] [--direction D] [--outline O] [--shading S]
-                [--detail D] [--text-guidance F] [--seed N]
   python pixlab.py pixen --description-file F|--description S --size WxH
                 [--no-background] [--view V] [--direction D] [--outline O]
                 [--detail D] [--seed N]
   python pixlab.py edit-pixen --image F --description-file F|--description S
                 [--width W --height H] [--no-background B] [--seed N]
+  python pixlab.py v2 --description-file F|--description S --size WxH
+                [--reference F ...] [--style F] [--with-background] [--seed N]
   python pixlab.py to-pixelart --image F --size WxH --out-size WxH
                 [--init-strength N] [--fixer] [--text-guidance F] [--seed N]
   python pixlab.py animate --first-frame F --description-file F|--description S
@@ -114,6 +112,31 @@ def data_url(path):
     # small objects before the call. The mime follows the extension.
     mime = "image/jpeg" if path.lower().endswith((".jpg", ".jpeg")) else "image/png"
     return "data:%s;base64," % mime + base64.b64encode(open(path, "rb").read()).decode()
+
+
+def image_size(path):
+    """Width and height of a PNG or JPEG file, stdlib-only (PNG IHDR, JPEG SOFn)."""
+    data = open(path, "rb").read(64)
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        import struct
+        w, h = struct.unpack(">II", data[16:24])
+        return w, h
+    import struct
+    with open(path, "rb") as fh:
+        blob = fh.read()
+    i = 2
+    while i + 9 < len(blob):
+        if blob[i] != 0xFF:
+            i += 1
+            continue
+        marker = blob[i + 1]
+        if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
+                      0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+            h, w = struct.unpack(">HH", blob[i + 5:i + 9])
+            return w, h
+        seglen = struct.unpack(">H", blob[i + 2:i + 4])[0]
+        i += 2 + seglen
+    sys.exit("cannot read the image size of %s" % path)
 
 
 def decode_images(obj):
@@ -265,18 +288,6 @@ def main():
     p = commands.add_parser("upload")
     p.add_argument("file")
 
-    p = commands.add_parser("pixflux")
-    p.add_argument("--description"), p.add_argument("--description-file")
-    p.add_argument("--size", required=True, type=size)
-    p.add_argument("--init"), p.add_argument("--init-strength", type=int)
-    p.add_argument("--color")
-    p.add_argument("--no-background", action="store_true")
-    p.add_argument("--view"), p.add_argument("--direction"), p.add_argument("--outline")
-    p.add_argument("--shading"), p.add_argument("--detail")
-    p.add_argument("--text-guidance", type=float)
-    p.add_argument("--seed", type=int)
-    add_output(p)
-
     p = commands.add_parser("pixen")
     p.add_argument("--description"), p.add_argument("--description-file")
     p.add_argument("--size", required=True, type=size)
@@ -294,6 +305,16 @@ def main():
     p.add_argument("--with-background", dest="no_background", action="store_false")
     p.add_argument("--seed", type=int)
     p.set_defaults(no_background=None)
+    add_output(p)
+
+    p = commands.add_parser("v2")
+    p.add_argument("--description"), p.add_argument("--description-file")
+    p.add_argument("--size", required=True, type=size)
+    p.add_argument("--reference", action="append", default=[])
+    p.add_argument("--style")
+    p.add_argument("--with-background", dest="no_background", action="store_false")
+    p.set_defaults(no_background=True)
+    p.add_argument("--seed", type=int)
     add_output(p)
 
     p = commands.add_parser("to-pixelart")
@@ -332,6 +353,17 @@ def main():
     p = commands.add_parser("unzoom")
     p.add_argument("--image", required=True)
     p.add_argument("--quantize", type=int)
+    add_output(p)
+
+    p = commands.add_parser("resize")
+    p.add_argument("--image", required=True)
+    p.add_argument("--description"), p.add_argument("--description-file")
+    p.add_argument("--size", required=True, type=size, help="the source image's size")
+    p.add_argument("--out-size", required=True, type=size)
+    p.add_argument("--no-background", dest="no_background", action="store_true")
+    p.add_argument("--with-background", dest="no_background", action="store_false")
+    p.set_defaults(no_background=None)
+    p.add_argument("--seed", type=int)
     add_output(p)
 
     p = commands.add_parser("job")
@@ -381,23 +413,7 @@ def run(args):
         finish(args, response, wait_default=600)
         return
 
-    if command == "pixflux":
-        body = {"description": description(args), "image_size": args.size}
-        if args.init:
-            body["init_image"] = {"base64": data_url(args.init)}
-        body.update(optional(args, "init_strength", "init_image_strength", int))
-        if args.color:
-            body["color_image"] = {"base64": data_url(args.color)}
-        body["no_background"] = args.no_background
-        for flag, key in [("view", "view"), ("direction", "direction"),
-                          ("outline", "outline"), ("shading", "shading"),
-                          ("detail", "detail")]:
-            body.update(optional(args, flag, key))
-        body.update(optional(args, "text_guidance", "text_guidance_scale", float))
-        body.update(optional(args, "seed", "seed", int))
-        wait_default = 60
-
-    elif command == "pixen":
+    if command == "pixen":
         body = {"description": description(args), "image_size": args.size}
         body["no_background"] = args.no_background
         for flag, key in [("view", "view"), ("direction", "direction"),
@@ -415,6 +431,24 @@ def run(args):
         body.update(optional(args, "seed", "seed", int))
         wait_default = 180
 
+    elif command == "v2":
+        # /generate-image-v2: text-to-image with optional reference images
+        # (subject guidance, up to 4) and a style image; answers as a job.
+        body = {"description": description(args), "image_size": args.size}
+        if args.reference:
+            # ReferenceImage: {"image": Base64Image, "size": the image's size,
+            # optional "usage_description"}
+            body["reference_images"] = []
+            for f in args.reference:
+                w, h = image_size(f)
+                body["reference_images"].append(
+                    {"image": {"base64": data_url(f)}, "size": {"width": w, "height": h}})
+        if args.style:
+            body["style_image"] = {"image": {"base64": data_url(args.style)}}
+        body["no_background"] = args.no_background
+        body.update(optional(args, "seed", "seed", int))
+        wait_default = 300
+
     elif command == "to-pixelart":
         body = {"image": {"base64": data_url(args.image)},
                 "image_size": args.size, "output_size": args.out_size}
@@ -424,6 +458,17 @@ def run(args):
         body.update(optional(args, "text_guidance", "text_guidance_scale", float))
         body.update(optional(args, "seed", "seed", int))
         wait_default = 60
+
+    elif command == "resize":
+        # /resize: a generative re-render of the image at the target size.
+        body = {"description": description(args),
+                "reference_image": {"base64": data_url(args.image)},
+                "reference_image_size": args.size,
+                "target_size": args.out_size}
+        if args.no_background is not None:
+            body["no_background"] = args.no_background
+        body.update(optional(args, "seed", "seed", int))
+        wait_default = 300
 
     elif command == "animate":
         body = {"first_frame": {"base64": data_url(args.first_frame)},
@@ -460,10 +505,11 @@ def run(args):
     else:
         sys.exit("unknown command")
 
-    endpoint = {"pixflux": "/create-image-pixflux",
-                "pixen": "/create-image-pixen",
+    endpoint = {"pixen": "/create-image-pixen",
                 "edit-pixen": "/edit-image-pixen",
+                "v2": "/generate-image-v2",
                 "to-pixelart": "/image-to-pixelart",
+                "resize": "/resize",
                 "animate": "/animate-pixminimax",
                 "correct": "/correct-pixelart",
                 "reduce-colors": "/reduce-colors",

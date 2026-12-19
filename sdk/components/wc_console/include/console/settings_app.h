@@ -5,6 +5,7 @@
 #include "console/console.h"
 #include "console/scroll_list.h"
 #include "console/wifi_setup.h"
+#include "console/zone_picker.h"
 #include "engine/engine.h"
 #include "engine/gestures.h"
 
@@ -58,7 +59,7 @@ public:
     void draw(wc::Engine &e, wc::Gfx &g) override;
 
 private:
-    enum Item { BRIGHTNESS, VOLUME, THEME, GAMES, WIFI, NETWORK, AUTO_OFF, POWER_OFF, SENSITIVITY, CALIBRATE, UPDATE, VERSION, ITEM_COUNT };
+    enum Item { BRIGHTNESS, VOLUME, THEME, GAMES, WIFI, NETWORK, AUTO_OFF, POWER_OFF, SENSITIVITY, CALIBRATE, UPDATE, VERSION, TIMEZONE, ITEM_COUNT };
     void activate(wc::Engine &e, int item);
     void drawRow(wc::Gfx &g, int item, int y);
 
@@ -68,6 +69,7 @@ private:
     wc::Game *games_ = nullptr;
     wc::Gestures ges_;
     ui::ScrollList list_;
+    ZonePicker zone_picker_{this};
     bool full_ = true;
     int drawn_net_state_ = -1;
     uint32_t theme_gen_ = 0;

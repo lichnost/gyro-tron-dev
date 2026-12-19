@@ -42,18 +42,40 @@ bool net_enabled(void);
 void net_set_enabled(bool on);
 // Call once at boot, right after NVS is up: puts the last time NTP knew about back into
 // the system clock, so a full power-off costs at most the minutes since the last save
-// instead of landing in 1970 until Wi-Fi connects.
+// instead of landing in 1970 until Wi-Fi connects. A clock write the previous boot did not
+// finish saving is finished here, from its journal (see net_time_set).
 void net_restore_cached_time(void);
-// Also write the current system time into that cache - for when it was set by hand
-// (clock app) rather than from NTP.
+// Also write the current system time into that cache - for when the clock was moved by
+// something other than net_time_set.
 void net_time_cache_save(void);
+// Set the system clock and make sure the next boot restores exactly this: the write is
+// journalled in NVS first, the clock is set and read back, the cache is saved, and only
+// then is the journal cleared. A power cut anywhere in between is recovered by
+// net_restore_cached_time. False when the clock could not be set (nothing was changed).
+bool net_time_set(int64_t utc_sec, int32_t usec);
+// ---------------------------------------------------------------- network time
+// Runs while Wi-Fi is up: one short exchange with pool.ntp.org when the network arrives,
+// then hourly. The reply has to pass net_ntp_reply_valid; IDF's own SNTP client cannot
+// check that a datagram answers this request, so it is not used.
+// True when a time request is in flight.
+bool net_ntp_active(void);
+// Ask for the time now (refused while a request is in flight or offline). Called by the
+// component itself when the network comes up and hourly after; nothing else needs to.
+bool net_ntp_start(void);
+// Cancels the hourly repeat; the component calls it when the network drops.
+void net_ntp_stop(void);
+// Checks one reply datagram against the 8-byte token sent in the request: leap indicator
+// not 3, mode 4, version 3 or 4, stratum 1..15, our token echoed as the originate
+// timestamp, a non-zero transmit time inside 2024..2099 (era-wrapped past Feb 2036).
+// On success *utc_sec is the server's transmit time. Pure; unit-tested on the host.
+bool net_ntp_reply_valid(const uint8_t *packet, size_t len, const uint8_t token[8], int64_t *utc_sec);
 // Call once at boot: connects in the background if enabled and a network is saved.
 void net_start(void);
 // Safe mode: bring Wi-Fi up with the saved network even if the user switched it off.
 void net_start_forced(void);
 net_state_t net_state(void);
-// Minutes east of UTC for this network's location (from ip-api.com, once per boot,
-// daylight saving included). False until it's known.
+// Minutes east of UTC now, daylight saving included, for the zone in use
+// (tz/timezone.h: the one picked in Settings, else the network's guess). Always known.
 bool net_tz_offset_min(int *minutes);
 // Around console sleep: radio off, then back on and reconnecting if it was enabled.
 void net_suspend(void);
@@ -62,9 +84,23 @@ const char *net_ip(void);
 
 // Saved network name, if any (also imports Wi-Fi a PeakPal firmware left in NVS).
 bool net_saved_ssid(char *out, size_t len);
-// Blocking join used by the setup screen. On success the network is saved,
-// Wi-Fi is switched on, and it stays connected in the background.
+// What a failed join looked like, for the setup screen's wording.
+typedef enum {
+    NET_JOIN_WRONG_PASSWORD,   // the network answered and refused the key
+    NET_JOIN_NOT_FOUND,         // nothing answered to that name
+    NET_JOIN_NO_ANSWER,         // heard, but no address arrived in time
+} net_join_fail_t;
+
+// Blocking join used by the setup screen. Nothing is saved until the join succeeds:
+// a mistyped password must not replace a working network. On success the network is
+// saved, Wi-Fi is switched on, and it stays connected in the background. After a
+// failure net_join_failed_how() says which failure it was.
 bool net_join(const char *ssid, const char *pass, uint32_t timeout_ms);
+net_join_fail_t net_join_failed_how(void);
+// Keep a network that did not join just now - for setting the watch up away from that
+// network. Wi-Fi is switched on and the radio tries this network from now on; false
+// when the settings partition would not take it, and nothing was changed.
+bool net_save_network(const char *ssid, const char *pass);
 // Blocking join of the saved network (update mode).
 bool net_join_saved(uint32_t timeout_ms);
 // Blocking scan, strongest first, duplicates and hidden networks removed.

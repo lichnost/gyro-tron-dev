@@ -59,6 +59,7 @@ static const loader_export_t s_exports[] = {
     EXPORT(memset), EXPORT(memcpy), EXPORT(memmove), EXPORT(memcmp), EXPORT(memchr),
     EXPORT(strlen), EXPORT(strcmp), EXPORT(strncmp), EXPORT(strcpy), EXPORT(strncpy), // flawfinder: ignore
     EXPORT(strcat), EXPORT(strchr), EXPORT(strstr), EXPORT(snprintf), EXPORT(vsnprintf), // flawfinder: ignore
+    EXPORT(sscanf),   // reading numbers out of a fixture command or a stored string
 
     /* the odd bits of stdlib a game reaches for */
     EXPORT(abs), EXPORT(labs),

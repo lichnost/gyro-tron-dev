@@ -47,7 +47,10 @@ typedef struct {
 
 esp_err_t touch_init(void);
 bool      touch_irq_pending(void);          // INT line asserted since last read
+// A failed transfer is not an error to the caller: the last good sample stands in for
+// one, and two in a row read as a release. The stand-in keeps its original time.
 esp_err_t touch_read(touch_point_t *out);
+uint32_t  touch_misses(void);                // failed reads since boot
 // Hold the controller in reset while the console sleeps: it has no sleep command, and a
 // reset CST9217 draws nothing. Waking releases reset and waits out its boot (~60 ms);
 // the chip needs no reprogramming, point reporting is its power-on mode.
@@ -61,7 +64,10 @@ typedef struct {
 } imu_sample_t;
 
 esp_err_t imu_init(void);
+// A sample that repeats the previous one byte for byte counts as a miss (ESP_ERR_INVALID_STATE):
+// a stuck sensor answers with the same registers, which is not new information.
 esp_err_t imu_read(imu_sample_t *out);
+uint32_t  imu_misses(void);                  // failed and repeated reads since boot
 void      imu_sleep(bool sleep);
 
 // ---------------------------------------------------------------- power

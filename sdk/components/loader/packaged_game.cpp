@@ -70,6 +70,7 @@ bool PackagedGame::load()
         return false;
     }
     hosted_ = new HostedGame(*desc);
+    hosted_->setPackageVersion(entry_.version);
     resident = this;
     ESP_LOGI(TAG, "%s is ready to run", entry_.name);
     return true;

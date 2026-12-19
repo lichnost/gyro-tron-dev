@@ -70,7 +70,7 @@ void PowerMenu::update(wc::Engine &e, float dt)
     case HOLDING:
         if (!(in.held & wc::BTN_B)) {
             e.resume();
-        } else if (t_ >= wc::Engine::POWER_HOLD_S - wc::Engine::POWER_PEEK_S) {
+        } else if (t_ >= e.powerHoldS() - e.powerPeekS()) {
             phase_ = MENU;
             t_ = 0;
             dirty_ = true;
@@ -108,7 +108,7 @@ void PowerMenu::update(wc::Engine &e, float dt)
     }
 }
 
-void PowerMenu::draw(wc::Engine &, wc::Gfx &g)
+void PowerMenu::draw(wc::Engine &e, wc::Gfx &g)
 {
     if (dirty_) {
         dirty_ = false;
@@ -135,7 +135,7 @@ void PowerMenu::draw(wc::Engine &, wc::Gfx &g)
 
     // The ring: the whole hold, so it is already part full when this screen appears. Every
     // dot is drawn once, and after that only the ones that have just lit.
-    const float done = (wc::Engine::POWER_PEEK_S + t_) / wc::Engine::POWER_HOLD_S;
+    const float done = (e.powerPeekS() + t_) / e.powerHoldS();
     const int lit = std::min(kRingDots, int(done * kRingDots));
     for (int i = ring_lit_ < 0 ? 0 : ring_lit_; i < (ring_lit_ < 0 ? kRingDots : lit); i++) {
         const float a = (float(i) / kRingDots) * 6.2831853f - 1.5707963f;

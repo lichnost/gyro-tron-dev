@@ -34,7 +34,24 @@ tilt <ax> <ay> <az>     (gravity in g)
 shot <file.png>         sheet <file.png>      (every shot so far, tiled)
 wait_pixel <x> <y> <#hex> [tol] [timeout_s]   run frames until the pixel matches
 wait_log "<regex>" [timeout_s]                run frames until the game logs a match
+expect_log "<regex>" [timeout_s]              the assertion form: must arrive within the
+                                              limit; everything up to it is consumed, so
+                                              the next expect_log checks what came after
+dbg "<command>"                               a fixture command through the game's tat_dbg
+                                              hook (what each command does is the brief's to
+                                              say); fails the script if the game has none
 ```
+
+Two conventions (docs/reference/GAME_API.md) make a game assertable in here, and a
+new game should ship both from its first build:
+
+- **Screens log their names**: one `screen=<id>_<page>` line per transition, so a
+  script asserts where the game is with `expect_log "screen=..."` instead of pixels
+  (`mktat.py` warns when a `screen=` literal lacks the package's own prefix).
+- **Fixtures go through `tat_dbg`**: commands that jump into deep state through the
+  game's own paths (`echo` has `stats`, `pattern`, `best <n>`, `round <n>`, `win`,
+  `lose`) - a scenario reaches round 12 with `dbg "round 12"` instead of replaying
+  eleven rounds of taps.
 
 Same script + same `--seed` = same pixels every time - that is what makes a shot a
 regression test. Saves persist between runs in `build/emu/<game>/save.txt`; pass
@@ -76,6 +93,28 @@ a test build is never mistaken for the game):
   otherwise need a human.
 
 Neither define ships: the packaged build never gets `-D` flags.
+
+## The testing pyramid for a game
+
+A game with real mechanics ships host tests, cheapest first, all of them running the
+game's real code through this emulator (docs/reference/GAME_API.md, the testing
+pyramid; `games/echo/tests/` is the worked example to copy):
+
+1. **The save contract** - a committed real blob compared byte for byte, refusals
+   tested, int keys proved across a restart (`test_save.py`).
+2. **Recorded solutions** - a perfect player's exact input recorded once per seed
+   (`bot.py --perfect --record-solutions <seed>`), replayed open loop with every
+   round asserted (`test_solutions.py`). Breaks loudly on the exact round a pacing
+   or rules change broke.
+3. **A winnability bot over a modelled hand** - lag, aim error, an imperfect memory
+   (`bot.py`); its per-round solve table is the difficulty metric, `--gate N` makes
+   "rounds up to N stay ≥80% solvable" a pass/fail check.
+4. **Anti-funnel and balance sweeps** - where the design says a kind of player must
+   fail, a sweep proves it; rejected tuning candidates get recorded with the reason
+   in the brief's known gaps.
+
+Record once, replay forever: a solution file never needs regenerating unless the
+game's own rules changed - and then the replay fails first, on the exact round.
 
 Console screens (not games) work too: game_id `@boot`, `@power`, `@hold`, `@home`,
 `@update` - useful when your game touches the launcher's world (icons, saves, sleep).

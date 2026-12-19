@@ -22,7 +22,7 @@ extern "C" {
 #endif
 
 #define TAT_API_MAJOR 1
-#define TAT_API_MINOR 9
+#define TAT_API_MINOR 10
 
 // ---------------------------------------------------------------- basics
 
@@ -286,6 +286,29 @@ typedef struct tat_api {
     // end of file) or -1, and reads past the end are clamped.
     int (*asset_size)(const char *name);
     int (*asset_read)(const char *name, int offset, void *dst, int n);
+
+    // ---- added in 1.10: blob saves. save_get/save_set hold 32-bit values; a game with
+    // more state than that - a story's flags, a pet - hands bytes to these instead.
+    // The console wraps them in an envelope of its own (which game, which package
+    // version, a crc), so the bytes that come back are the bytes that went in.
+    //
+    // Keys are [A-Za-z0-9_-], up to 11 characters, at most 8 per game; one blob is at
+    // most 4096 bytes. Everything else is refused, and so is a zero-length save: a game
+    // cannot erase its own progress by mistake.
+    //
+    // save_blob() returns false when the bytes are NOT on the storage - refused, or a
+    // write that failed. A failed write is not dropped: the console keeps it and retries,
+    // so a false here is worth a log line and nothing more. Writing what is already
+    // stored costs nothing and returns true.
+    //
+    // save_blob_get() returns the length stored, 0 when there is nothing (the buffer is
+    // left alone - the game's initial state is the default), or -1 when it could not be
+    // read back: stored but longer than `max`, or the storage would not answer. A file
+    // left by a NEWER version of this package reads as nothing and is never overwritten:
+    // the game plays fresh until the update comes back. Use it only on a console with
+    // api_minor >= 10.
+    bool (*save_blob)(const char *key, const void *buf, int len);
+    int (*save_blob_get)(const char *key, void *buf, int max);
 } tat_api_t;
 
 // ---------------------------------------------------------------- what a game exports

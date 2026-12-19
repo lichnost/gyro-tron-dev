@@ -11,6 +11,8 @@
 #include "esp_system.h"
 #include "storage/storage.h"
 #include "console/ui.h"
+#include "engine/store.h"
+#include "tz/timezone.h"
 #include "net/net.h"
 
 namespace console {
@@ -20,7 +22,8 @@ void WifiApp::update(wc::Engine &e, float dt)
     ges_.update(e.input().touch);
     const WifiSetup::Result r = setup_.update(e, ges_, dt);
     if (r == WifiSetup::Result::Running) return;
-    // Scanning powers the radio; if the user backed out with Wi-Fi off, power it down again.
+    // Scanning powers the radio; if the user backed out with Wi-Fi off, power it down again
+    // (Saved switched it on, so the radio stays up for the network that was kept).
     if (r == WifiSetup::Result::Cancelled && !net_enabled()) net_set_enabled(false);
     if (back_) e.switchTo(*back_);
 }
@@ -124,6 +127,9 @@ void SettingsApp::activate(wc::Engine &e, int item)
         if (net_state() == NET_CONNECTED && updater_) e.switchTo(*updater_);
         else net_request_update_mode();   // reboots into the update screen
         return;
+    case TIMEZONE:
+        e.switchTo(zone_picker_);
+        return;
     default: return;
     }
     list_.invalidate();
@@ -196,7 +202,14 @@ void SettingsApp::drawRow(wc::Gfx &g, int item, int y)
         ui::rowAt(g, y, "CALIBRATE", tiltCalibrationLabel(), tiltCalibrated() ? ui::GO : ui::ACCENT);
         break;
     case UPDATE: ui::rowAt(g, y, "UPDATE", ota_pull_pending(nullptr, 0) ? "NEW" : "GO", ota_pull_pending(nullptr, 0) ? ui::GO : ui::ACCENT); break;
-    case VERSION: ui::rowAt(g, y, "VERSION", firmwareVersion(), ui::DIM); break;
+    case TIMEZONE: ui::rowAt(g, y, "TIME ZONE", tz_current(), ui::LABEL); break;
+    case VERSION: {
+        // A save that silently reads as its default looks exactly like a wiped one. The
+        // store's own verdict stands in for the version number while it is not healthy.
+        const char *health = wc::storeHealthLine();
+        ui::rowAt(g, y, "VERSION", health ? health : firmwareVersion(), health ? ui::DANGER : ui::DIM);
+        break;
+    }
     }
 }
 

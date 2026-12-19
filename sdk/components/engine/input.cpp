@@ -33,7 +33,7 @@ struct Shared {
     float rint[3] = {0, 0, 0};   // board-frame gyro integral since the last snapshot, deg
     float rdt = 0;               // seconds rint spans
     uint32_t touch_hz = 0;
-    uint32_t imu_ok = 0, imu_err = 0;
+    uint32_t imu_ok = 0, imu_err = 0, imu_stale = 0;
 } s;
 
 void input_task(void *)
@@ -119,8 +119,11 @@ void input_task(void *)
         bool have_imu = false;
         float imu_dt = 0;   // seconds since the previous read; 0 on the first one
         if (tick % 2 == 0) {
-            have_imu = imu_read(&imu) == ESP_OK;
-            have_imu ? s.imu_ok++ : s.imu_err++;
+            const esp_err_t imu_res = imu_read(&imu);
+            have_imu = imu_res == ESP_OK;
+            if (have_imu) s.imu_ok++;
+            else if (imu_res == ESP_ERR_INVALID_STATE) s.imu_stale++;
+            else s.imu_err++;
             if (have_imu) {
                 if (last_imu_us) imu_dt = float(now_us - last_imu_us) * 1e-6f;
                 last_imu_us = now_us;
@@ -233,6 +236,8 @@ void Input::snapshot(InputState &out)
     out.touch_hz = s.touch_hz;
     out.imu_ok = s.imu_ok;
     out.imu_err = s.imu_err;
+    out.imu_stale = s.imu_stale;
+    out.touch_miss = touch_misses();
     s.pressed_acc = s.released_acc = s.clicked_acc = s.long_acc = s.double_acc = 0;
     s.touch_pressed_acc = s.touch_released_acc = false;
     portEXIT_CRITICAL(&s_mux);

@@ -24,6 +24,10 @@ public:
     void draw(wc::Engine &e, wc::Gfx &g) override;
     void redraw() override;
     bool keepAwake() const override;
+    // The same hold times as the hosted game itself (tat::POWER_*_S): games keep PWR for
+    // play, and the menu waits for them.
+    float powerPeekS() const override { return POWER_PEEK_S; }
+    float powerHoldS() const override { return POWER_HOLD_S; }
     size_t saveState(void *buf, size_t max) const override;
     bool loadState(const void *buf, size_t len) override;
 

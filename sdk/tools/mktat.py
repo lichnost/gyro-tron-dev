@@ -111,6 +111,16 @@ def build_code(game_dir, work, verbose=False, gcc=None):
     if not sources:
         sys.exit(f"no .c files in {game_dir}")
 
+    # Warnings are errors in a game's own sources. Vendored code is exempt, two ways:
+    # a ported game tells by its forced prelude (include/cd_preload.h remaps libc), and
+    # a vendored core dropped into a subfolder carries its provenance README.md beside
+    # its code. The same rule the emulator builds by.
+    game_inc = os.path.join(game_dir, "include")
+    vendored_all = os.path.isfile(os.path.join(game_inc, "cd_preload.h"))
+    vendored = {s for s in sources if vendored_all or
+                (os.path.dirname(s) != game_dir and
+                 os.path.isfile(os.path.join(os.path.dirname(s), "README.md")))}
+
     objs = []
     for src in sources:
         obj = os.path.join(work, os.path.basename(src)[:-2] + ".o")
@@ -126,12 +136,12 @@ def build_code(game_dir, work, verbose=False, gcc=None):
         # One .text per file keeps the addends meaning what they say. It costs a little
         # size, since there is no --gc-sections to drop what is unused, and a game that is
         # 19 KB does not care.
-        cmd = [gcc, "-c", "-std=gnu17", "-O2", "-mlongcalls", "-fno-merge-constants",
-               "-I", os.path.join(ROOT, "components/tat_api/include"),
-               "-o", obj, src]
+        cmd = [gcc, "-c", "-std=gnu17", "-O2", "-mlongcalls", "-fno-merge-constants"]
+        cmd += ["-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter"] if src not in vendored else ["-w"]
+        cmd += ["-I", os.path.join(ROOT, "components/tat_api/include"),
+                "-o", obj, src]
         # Same rule as the emulator: a game's own include/ (vendored engine, shims) goes
         # on the path for angle-bracket includes.
-        game_inc = os.path.join(game_dir, "include")
         if os.path.isdir(game_inc):
             cmd[3:3] = ["-I", game_inc]
         # And a forced prelude (include/cd_preload.h) may remap libc names the watch's
@@ -216,6 +226,39 @@ def section(kind, payload):
     return kind, payload, zlib.crc32(payload) & 0xFFFFFFFF
 
 
+SCREEN_NAME = re.compile(r'"screen=([^"]*)"')
+
+
+def check_screen_names(game_dir, game_id):
+    """The screen-name vocabulary (docs/reference/GAME_API.md): a game logs one line
+    per screen transition, screen=<id>_<page>, so scripted runs and scenarios assert
+    state by screen instead of pixels. The prefix is the package's own id, which is
+    what keeps names from colliding across games - so a screen= literal that does not
+    carry this package's prefix is worth seeing at pack time. Convention, not ABI:
+    these are warnings, and the package packs either way."""
+    bad = []
+    seen = {}
+    for src in sorted(glob.glob(os.path.join(game_dir, "**", "*.c"), recursive=True)):
+        if src.endswith("_builtin.c"):
+            continue
+        for i, line in enumerate(open(src, encoding="utf-8", errors="replace"), 1):
+            for name in SCREEN_NAME.findall(line):
+                if "%" in name:
+                    continue   # a printf template, not a name: the names live where the
+                               # template's argument is built
+                where = f"{os.path.relpath(src, game_dir)}:{i}"
+                if not re.fullmatch(r"[a-z0-9_]+", name):
+                    bad.append(f"{where}: screen={name} is not the <id>_<page> shape (lowercase, snake)")
+                elif not name.startswith(game_id + "_"):
+                    bad.append(f"{where}: screen={name} does not carry this package's prefix "
+                               f"({game_id}_<page>)")
+                elif name in seen:
+                    bad.append(f"{where}: screen={name} also logged at {seen[name]}")
+                else:
+                    seen[name] = where
+    return bad
+
+
 def build_package(game_dir, out, verbose=False, gcc=None, work_root=None, skin=None):
     meta_path = os.path.join(game_dir, "game.json")
     if not os.path.exists(meta_path):
@@ -260,6 +303,7 @@ def build_package(game_dir, out, verbose=False, gcc=None, work_root=None, skin=N
     work = os.path.join(work_root or os.path.join(ROOT, "build", "tat"), meta["id"])
     elf = build_code(game_dir, work, verbose, gcc)
     check_unresolved(elf, find_toolchain(gcc)[0])
+    screen_warnings = check_screen_names(game_dir, meta["id"])
     with open(elf, "rb") as f:
         code = f.read()
 
@@ -363,6 +407,8 @@ def build_package(game_dir, out, verbose=False, gcc=None, work_root=None, skin=N
         if kind == SEC_ASSET:
             label += " " + payload[:16].rstrip(b"\0").decode()
         print(f"  {label:<12} {len(payload) / 1024:7.1f} KB")
+    for w in screen_warnings:
+        print(f"  warning: {w} (docs/reference/GAME_API.md, screen names)")
 
 
 def sign_in_place(out, key_path):

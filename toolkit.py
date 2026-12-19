@@ -62,8 +62,9 @@ def api_constants():
     """TAT_API_MAJOR / TAT_API_MINOR straight from the header, so this never goes stale."""
     out = {"major": 1, "minor": 0}
     try:
-        text = open(p("components", "tat_api", "include", "tat", "tat_api.h"),
-                    encoding="utf-8", errors="replace").read()
+        with open(p("components", "tat_api", "include", "tat", "tat_api.h"),
+                  encoding="utf-8", errors="replace") as f:
+            text = f.read()
         m = re.search(r"#define TAT_API_MAJOR\s+(\d+)", text)
         if m:
             out["major"] = int(m.group(1))
@@ -139,7 +140,8 @@ def api_doc_drift():
     # save_get described as "get", the ASST section, the unload event. A real member
     # gone from the header would not be on this list; one of these words becoming a
     # member is fine, it just stops being filtered.
-    prose = {"ASST", "get", "set", "size", "tap", "swipe_left", "swipe_right", "unload"}
+    prose = {"ASST", "get", "set", "size", "tap", "swipe_left", "swipe_right", "unload",
+             "TAT_BTN_B"}   # a button constant the input row's prose names, not a call
     doc_names -= prose
     return {"doc_only": sorted(n for n in doc_names if n not in members),
             "header_only": sorted(n for n in members if n not in doc_names)}
@@ -323,10 +325,19 @@ def list_games(_a=None):
                 # Missing status means production - only freshly created descriptors carry "dev".
                 "status": js.get("status", "production"),
                 "api": f'{js.get("api_major")}.{js.get("api_minor")}',
-                "source_lines": sum(1 for _ in open(src, encoding="utf-8", errors="replace")) if src else 0,
+                "source_lines": source_lines(src),
                 "has_assets": os.path.isdir(os.path.join(gdir, entry, "assets")),
             })
     return {"games": games, "toolchain": toolchain_report()}
+
+
+def source_lines(path):
+    """The file's line count, with its handle closed - a lint that leaves files open
+    makes every run after it warn."""
+    if not path:
+        return 0
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return sum(1 for _ in f)
 
 
 def no_root_msg():
@@ -611,7 +622,8 @@ def validate_package(a):
     if not os.path.isabs(path):
         path = os.path.join(ROOT, path)
     try:
-        data = open(path, "rb").read()
+        with open(path, "rb") as f:
+            data = f.read()
     except OSError as e:
         return {"error": f"cannot read {path}: {e}"}
     if len(data) < 96 or data[:7] != b"TATPKG\x00":

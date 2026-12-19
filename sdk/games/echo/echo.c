@@ -21,6 +21,8 @@
 
 #include "tat/tat_api.h"
 
+#include "tune.h"
+
 static const tat_api_t *T;
 
 #define SCALE 2
@@ -29,7 +31,6 @@ static const tat_api_t *T;
 
 #define PADS 4
 #define MAX_RUN 1024       /* not a last round - just where the array ends. Nobody is getting here */
-#define LIT_PART 0.5f      /* how much of each step of the pattern a pad is lit for */
 
 // The ring the pads are cut from, in canvas pixels.
 #define R_HUB 38
@@ -39,6 +40,10 @@ static const tat_api_t *T;
 
 enum { UP, RIGHT, DOWN, LEFT };
 enum { READY, SHOW, INPUT, CHEER, LOST };
+
+// The pages of the game, as the screen-name vocabulary spells them: one
+// `screen=echo_<page>` line per transition, and the same names in `stats` state lines.
+static const char *const PHASE_NAME[] = {"ready", "show", "input", "cheer", "lost"};
 
 // What every canvas pixel is, worked out once: the picture never changes shape, only
 // colour, so a frame is one pass over this map with a fourteen-entry table.
@@ -77,7 +82,7 @@ static void tone1(float f0, float f1, int ms, int wave, float vol, int delay)
                           .delay_ms = (uint16_t)delay};
     T->tone(&t);
 }
-static void sfx_pad(int pad, int ms) { tone1(NOTE[pad], 0, ms, TAT_TRIANGLE, 0.7f, 0); }
+static void sfx_pad(int pad, int ms, float vol) { tone1(NOTE[pad], 0, ms, TAT_TRIANGLE, vol, 0); }
 static void sfx_lost(void)
 {
     tone1(110, 82, 420, TAT_SQUARE, 0.6f, 0);
@@ -87,23 +92,21 @@ static void sfx_lost(void)
 
 // ---------------------------------------------------------------- the rounds
 
-// Playback quickens as the pattern grows, in steps every four rounds the way the old
-// machines did, rather than creeping: a step is something the player notices and braces
-// for. A pad is lit for half of its step and dark for the other half, so the same pad twice
-// running reads as two flashes and not one long one.
+// Playback quickens as the pattern grows, in tiers (see tune.h). The tier table's
+// length is the ceiling: a pattern past it keeps the last tier.
 static float step_s(void)
 {
-    static const float STEP[] = {0.80f, 0.66f, 0.54f, 0.44f};
-    const int tier = (g.len - 1) / 4;
-    return STEP[tier > 3 ? 3 : tier];
+    const int tier = (g.len - 1) / ECHO_TIER_ROUNDS;
+    const int last = (int)(sizeof(ECHO_STEP_TIER) / sizeof(ECHO_STEP_TIER[0])) - 1;
+    return ECHO_STEP_TIER[tier < 0 ? 0 : tier > last ? last : tier];
 }
 
-// How long the player may take over one press: five steps of the pattern, so the clock
-// tightens as the pattern speeds up, but never less than it takes to find a pad by eye.
+// How long the player may take over one press: steps of the current pattern (see
+// tune.h), floored at what finding a pad by eye needs.
 static float turn_limit_s(void)
 {
-    const float t = 5.0f * step_s();
-    return t < 3.2f ? 3.2f : t;
+    const float t = ECHO_TURNS_LIMIT_STEPS * step_s();
+    return t < ECHO_TURN_FLOOR_S ? ECHO_TURN_FLOOR_S : t;
 }
 
 static void light(int pad, float seconds)
@@ -113,11 +116,15 @@ static void light(int pad, float seconds)
     g.dirty = true;
 }
 
+// Every screen transition logs its name (docs/reference/GAME_API.md, screen names):
+// one `screen=echo_<page>` line, the package's own prefix, so a scripted run - or a
+// scenario's expect_log - can assert where the game is without reading pixels.
 static void set_phase(int phase)
 {
     g.phase = phase;
     g.phase_t = 0;
     g.dirty = true;
+    T->log("screen=echo_%s", PHASE_NAME[phase]);
 }
 
 static void begin_show(float pause_s)
@@ -143,7 +150,7 @@ static void lose(void)
 {
     T->log("lost on round %d, best %d", g.len, g.best);
     sfx_lost();
-    light(g.run[g.at], 1.2f);   // the one it should have been
+    light(g.run[g.at], ECHO_LOST_LIGHT_S);   // the one it should have been
     set_phase(LOST);
 }
 
@@ -154,8 +161,8 @@ static void press(int pad)
         lose();
         return;
     }
-    sfx_pad(pad, 220);
-    light(pad, 0.22f);
+    sfx_pad(pad, ECHO_PRESS_MS, ECHO_PRESS_VOL);
+    light(pad, ECHO_PRESS_LIGHT_S);
     if (++g.at < g.len) return;
 
     // The whole pattern, right. The score is rounds completed.
@@ -172,29 +179,27 @@ static void press(int pad)
     set_phase(CHEER);
 }
 
-// The cheer: the pads chase round twice, each sounding its own note so the chase is a rising
-// arpeggio, then all four flash together. A little over a second. It is there because
+// The cheer (its timing lives in tune.h): the pads chase round, each sounding its own
+// note so the chase is a rising arpeggio, then all four flash together. It is there because
 // getting a round right should feel like something, and because a beat between "I did it"
 // and "here is a longer one" is what makes the next pattern feel like a new challenge
 // rather than more of the same. Returns false once it is over.
-#define CHEER_HOLD 0.28f   /* the winning pad, lit on its own first */
-#define CHEER_BEAT 0.075f
 static bool cheer(float t)
 {
     static const uint8_t CHASE[PADS] = {LEFT, DOWN, RIGHT, UP};   // low note to high
-    if (t < CHEER_HOLD) return true;   // press() lit the pad; leave it be
-    const int beat = (int)((t - CHEER_HOLD) / CHEER_BEAT);
-    const int chase_beats = 2 * PADS, flash_beats = 6, total = chase_beats + flash_beats;
+    if (t < ECHO_CHEER_HOLD_S) return true;   // press() lit the pad; leave it be
+    const int beat = (int)((t - ECHO_CHEER_HOLD_S) / ECHO_CHEER_BEAT_S);
+    const int chase_beats = ECHO_CHEER_CHASE_LOOPS * PADS, total = chase_beats + ECHO_CHEER_FLASH_BEATS;
     if (beat >= total) return false;
     uint8_t mask = 0;
     if (beat < chase_beats) {
         const int pad = CHASE[beat % PADS];
         mask = (uint8_t)(1u << pad);
-        if (beat != g.cheer_step) tone1(NOTE[pad] * (beat < PADS ? 1.0f : 2.0f), 0, 70, TAT_TRIANGLE, 0.5f, 0);
+        if (beat != g.cheer_step) tone1(NOTE[pad] * (beat < PADS ? 1.0f : 2.0f), 0, 70, TAT_TRIANGLE, ECHO_CHEER_VOL, 0);
     } else {
         const int f = beat - chase_beats;          // on on off on on off
         mask = (f % 3) < 2 ? 0x0F : 0;
-        if (f % 3 == 0 && beat != g.cheer_step) tone1(1047, 1319, 120, TAT_SQUARE, 0.4f, 0);
+        if (f % 3 == 0 && beat != g.cheer_step) tone1(1047, 1319, ECHO_CHEER_FLASH_MS, TAT_SQUARE, ECHO_CHEER_FLASH_VOL, 0);
     }
     g.cheer_step = beat;
     if (mask != g.mask || g.lit >= 0) {
@@ -339,7 +344,7 @@ static void ec_enter(void) { g.dirty = true; }
 static void ec_update(float dt)
 {
     if (!g.cv || !g.map) return;
-    if (dt > 1.0f / 20) dt = 1.0f / 20;
+    if (dt > ECHO_MAX_DT) dt = ECHO_MAX_DT;
 
     const tat_input_t *in = T->input();
     const tat_gestures_t *ges = T->gestures();
@@ -357,7 +362,7 @@ static void ec_update(float dt)
     }
     if (ges->swipe_left) {
         // Pausing while the pattern plays would be a way to study it, so it plays again.
-        if (g.phase == SHOW || g.phase == INPUT) begin_show(0.6f);
+        if (g.phase == SHOW || g.phase == INPUT) begin_show(ECHO_SHOW_LEAD_PAUSE_S);
         T->menu_open();
         return;
     }
@@ -373,7 +378,7 @@ static void ec_update(float dt)
 
     switch (g.phase) {
     case READY:
-        if (ges->tap) begin_show(0.4f);
+        if (ges->tap) begin_show(ECHO_SHOW_LEAD_FIRST_S);
         break;
 
     case SHOW: {
@@ -388,8 +393,8 @@ static void ec_update(float dt)
             }
         } else if (due >= g.at) {
             // The next pad, never "the pad that is due": a slow frame must not skip one.
-            sfx_pad(g.run[g.at], (int)(step * 1000 * LIT_PART));
-            light(g.run[g.at], step * LIT_PART);
+            sfx_pad(g.run[g.at], (int)(step * 1000 * ECHO_LIT_PART), ECHO_PRESS_VOL);
+            light(g.run[g.at], step * ECHO_LIT_PART);
             g.at++;
         }
         break;
@@ -412,12 +417,12 @@ static void ec_update(float dt)
     case CHEER:
         if (!cheer(g.phase_t)) {
             if (g.len < MAX_RUN) g.len++;
-            begin_show(0.35f);
+            begin_show(ECHO_SHOW_LEAD_NEXT_S);
         }
         break;
 
     case LOST:
-        if (g.phase_t > 1.0f && ges->tap) new_game();
+        if (g.phase_t > ECHO_LOST_REPLAY_S && ges->tap) new_game();
         break;
     }
 }
@@ -440,7 +445,7 @@ static void ec_draw(void)
     // The losing banner waits for the pad it should have been to be seen first, so the
     // frame on which it is due has to be drawn even though nothing else changed.
     static bool lost_banner_up;
-    const bool lost_banner = g.phase == LOST && g.phase_t > 0.9f;
+    const bool lost_banner = g.phase == LOST && g.phase_t > ECHO_LOST_BANNER_S;
     if (lost_banner != lost_banner_up) g.dirty = true;
     lost_banner_up = lost_banner;
 
@@ -498,6 +503,11 @@ static bool ec_state_load(const void *buf, size_t len)
     if (len < 3 || p[0] != EC_STATE_VERSION) return false;
     const int best = p[1], round_len = p[2];
     if (round_len < 1 || round_len > MAX_RUN || len != 3 + (size_t)round_len) return false;
+    // Every pad index is checked against the table it will play through: a corrupted
+    // snapshot is refused whole, never half-loaded into a pattern that would run off
+    // the pad colours and the notes.
+    for (int i = 0; i < round_len; i++)
+        if (p[3 + i] >= PADS) return false;
     for (int i = 0; i < round_len; i++) g.run[i] = p[3 + i];
     g.len = round_len;
     g.at = 0;
@@ -509,6 +519,52 @@ static bool ec_state_load(const void *buf, size_t len)
     g.mask = 0;
     g.dirty = true;
     return true;
+}
+
+// ---------------------------------------------------------------- test hooks
+//
+// Fixture commands (docs/reference/GAME_API.md, debug hooks): the emulator's
+// `dbg "<command>"` script word lands here, and the brief's Test hooks section says
+// what each command does. The watch never calls it - the loader looks up nothing
+// beyond the descriptor - so the exported name costs nothing. Every command goes
+// through the game's own paths, so what a scripted run sees afterwards is a state
+// play could have reached:
+//
+//   stats       the state, as key=value: best, len (this round's pattern length),
+//               at (how far into it), phase (the screen it is on)
+//   pattern     the pattern now in the run, as comma-free integers, longest first -
+//               what the pads will play and what a recorded solution must answer
+//   best <n>    the best round becomes n, saved the way play would save it
+//   round <n>   jump into round n: the run rolls a fresh pattern and it plays out
+//   win         the round completes, the way the right press would complete it
+//   lose        the round is lost, the way a wrong press loses it
+void tat_dbg(const char *cmd)
+{
+    if (!T || !cmd) return;
+    int n;
+    if (sscanf(cmd, "best %d", &n) == 1 && n >= 0 && n <= 9999) {
+        g.best = n;
+        g.new_best = false;
+        T->save_set("best", g.best);
+        T->log("echo_state best=%d", g.best);
+    } else if (sscanf(cmd, "round %d", &n) == 1 && n >= 1 && n <= MAX_RUN) {
+        g.len = n;
+        begin_show(ECHO_SHOW_LEAD_PAUSE_S);
+    } else if (!strcmp(cmd, "stats")) {
+        T->log("echo_state best=%d len=%d at=%d phase=%s", g.best, g.len, g.at, PHASE_NAME[g.phase]);
+    } else if (!strcmp(cmd, "pattern")) {
+        char line[128];
+        int at = snprintf(line, sizeof(line), "echo_pattern n=%d:", g.len);
+        for (int i = 0; i < g.len && at < (int)sizeof(line) - 4; i++)
+            at += snprintf(line + at, sizeof(line) - (size_t)at, " %d", g.run[i]);
+        T->log("%s", line);
+    } else if (!strcmp(cmd, "win") && g.phase == INPUT) {
+        while (g.phase == INPUT) press(g.run[g.at]);   // the round, as the right presses would
+    } else if (!strcmp(cmd, "lose") && g.phase == INPUT) {
+        lose();
+    } else {
+        T->log("dbg: unknown or out of place: %s", cmd);
+    }
 }
 
 const tat_game_t tat_game = {

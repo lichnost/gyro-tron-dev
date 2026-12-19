@@ -14,17 +14,23 @@ struct Gestures {
     bool tap = false;
     bool swipe_left = false;
     bool swipe_right = false;
+    // A tap is a press released close to where it began, however long it was held and
+    // however far it wandered in between: a slow finger is not a broken button. Only a
+    // press this tracker saw go down can be one - a release arriving alone belongs to a
+    // screen that just changed under the finger.
     int x = 0, y = 0;   // where the gesture started
 
     void update(const Touch &t)
     {
         tap = swipe_left = swipe_right = false;
         if (t.pressed) {
+            armed_ = true;
             x0_ = t.x;
             y0_ = t.y;
             t0_ = t.t_us;
         }
-        if (t.released) {
+        if (t.released && armed_) {
+            armed_ = false;
             const int dx = t.x - x0_, dy = t.y - y0_;
             x = x0_;
             y = y0_;
@@ -38,6 +44,7 @@ struct Gestures {
 
 private:
     int x0_ = 0, y0_ = 0;
+    bool armed_ = false;
     int64_t t0_ = 0;
 };
 

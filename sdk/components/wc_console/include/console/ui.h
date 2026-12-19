@@ -49,10 +49,12 @@ constexpr int ROW_Y[4] = {104, 168, 232, 296};
 constexpr int BUTTON_Y = 364, BUTTON_H = 54;
 
 inline Rect rowRect(int i) { return {ROW_X, ROW_Y[i], ROW_W, ROW_H}; }
-// Two buttons side by side, or one centered (index 0 of 1).
+// Two buttons side by side, or one centered (index 0 of 1). Three share the width the
+// round screen still shows at the buttons' bottom edge (y≈418, the chord is ~91..375).
 inline Rect buttonRect(int i, int count)
 {
     if (count == 1) return {153, BUTTON_Y, 160, BUTTON_H};
+    if (count == 3) return {91 + i * 98, BUTTON_Y, 88, BUTTON_H};
     return {i == 0 ? 96 : 240, BUTTON_Y, 130, BUTTON_H};
 }
 

@@ -35,9 +35,46 @@ public:
     virtual size_t saveState(void *buf, size_t max) const { (void)buf; (void)max; return 0; }
     virtual bool loadState(const void *buf, size_t len) { (void)buf; (void)len; return false; }
 
+    // The long hold of PWR that brings the power menu up: the peek at which the menu
+    // screen appears and the hold at which its choices light. Console apps answer after
+    // the default 3 s. A game keeps PWR to itself for play (an automatic weapon's
+    // trigger is a hold) and answers after its own, longer times - but the power chip
+    // cuts the power after its own 10 s hold whatever the firmware does (pmu.c), so no
+    // app may ask for 10 s or more. The defaults are the engine's POWER_PEEK_S/POWER_HOLD_S.
+    virtual float powerPeekS() const { return 3.0f; }
+    virtual float powerHoldS() const { return 6.0f; }
+
 private:
     friend class Engine;
+    friend struct EngineEmulator;   // the emulator's frame step switches apps without Engine::activate
     bool begun_ = false;
+};
+
+// Something the console draws over the running app while the app stays active - a line, a
+// short notice - as opposed to the power menu, which takes over as an app of its own. The
+// app's frame is drawn first and the overlay goes on top of it.
+class Overlay {
+public:
+    virtual ~Overlay() = default;
+    // Draw over the app's frame. `in` is the frame's input, touch included: while the
+    // app's clock is held the app itself sees no touch, so the touch is the overlay's.
+    // dt is the frame's real length. Returns false when the overlay is done.
+    virtual bool draw(Gfx &, const InputState &, float dt) = 0;
+};
+
+// The low-battery line, over whatever is on screen. Not modal: the game plays on under it.
+struct LowBatteryLine : Overlay {
+    bool draw(Gfx &g, const InputState &, float) override
+    {
+        // Top of the glass, where the circle is still wide enough for the line at scale 2.
+        // Drawn every frame over whatever the app drew: the presenter sends only the rows
+        // whose pixels differ from the panel's, so a standing warning costs nothing.
+        constexpr int y = 44;
+        const int w = Gfx::textWidth("LOW BATTERY", 2, true) + 24;
+        g.fillRect(Gfx::CX - w / 2, y - 6, w, 24, colors::red);
+        g.textCentered(Gfx::CX, y + 6, "LOW BATTERY", colors::black, 2, true);
+        return true;
+    }
 };
 
 struct FrameStats {
@@ -72,12 +109,25 @@ public:
 
     // The power menu. Holding PWR anywhere on the console brings `menu` up, and it is the
     // only way to it, so that a watch can always be told to sleep, shut down or restart
-    // whatever is running. The menu is shown after POWER_PEEK_S, while PWR is still down,
-    // so that the rest of the hold is not spent wondering whether anything is happening; it
-    // offers its choices at POWER_HOLD_S, and letting go before that goes back (resume()).
+    // whatever is running. The menu is shown after the active app's powerPeekS(), while
+    // PWR is still down, so that the rest of the hold is not spent wondering whether
+    // anything is happening; it offers its choices powerHoldS() into the hold, and letting
+    // go before that goes back (resume()).
     static constexpr float POWER_PEEK_S = 3.0f, POWER_HOLD_S = 6.0f;
     void setPowerMenu(Game &menu) { power_menu_ = &menu; }
+    // The pause menu's POWER row opens the same menu without a hold.
+    void openPowerMenu()
+    {
+        if (!power_menu_ || game_ == power_menu_) return;
+        pwr_peek_s_ = game_->powerPeekS();
+        pwr_hold_s_ = game_->powerHoldS();
+        before_power_ = game_;
+        pending_ = power_menu_;
+    }
     void resume() { pending_ = before_power_ ? before_power_ : home_; }   // back to what the power menu interrupted
+    // The hold times the current power-menu visit runs on, as the menu screen sees them.
+    float powerPeekS() const { return pwr_peek_s_; }
+    float powerHoldS() const { return pwr_hold_s_; }
     // Off at the power chip, so nothing is drawn from the battery; PWR turns it on again, from
     // cold. And a restart. Both take effect after the current update(), like sleep().
     void shutDown() { shutdown_requested_ = true; }
@@ -122,6 +172,12 @@ public:
     // game task, after the app's leave(): the console's chance to snapshot what was running
     // so a PWR press later can come back to it. Nothing is kept if it returns false.
     void setHibernateHook(std::function<bool()> hook) { hibernate_ = std::move(hook); }
+    // The battery the engine acts on, 0..100 or -1 when the gauge cannot say.
+    int batteryPercent() const { return battery_pct_; }
+    // Warn (dim, and a line over whatever is on screen) at or below this, on battery only.
+    static constexpr int kBatteryLowPct = 15;
+    // Snapshot what is running and switch off at the power chip at or below this.
+    static constexpr int kBatteryOffPct = 5;
     // What is on screen right now. Null only before run().
     Game *active() const { return game_; }
 
@@ -149,7 +205,97 @@ public:
     bool waitFrameAfter(uint32_t since, int timeout_ms) const;
     int64_t nowUs() const;
 
+    // FreshGate: a screen that just appeared swallows touch for a moment. The finger
+    // that changed the screen is still down on top of what is now under it, and the
+    // second press of a double-tap lands on a control its owner never looked at - both
+    // would act on the new screen if the first frame took them. Touch is dropped until
+    // the window is over, and until that finger is up; buttons are not touched, since
+    // BOOT and PWR are not under the finger. In the header for the emulator's frame step,
+    // which runs the same rule. activate() opens the gate; a screen that replaces its
+    // whole layout in place may open it by hand.
+    static constexpr int64_t kFreshGateUs = 450000;
+    void gateInput(int64_t now) { gate_until_us_ = now + kFreshGateUs; }
+    bool inputGated(InputState &in, int64_t now)
+    {
+        if (now < gate_until_us_) {
+            if (in.touch.down) gate_hold_ = true;
+        } else if (!gate_hold_) {
+            return false;
+        }
+        gate_hold_ = in.touch.down;
+        in.touch = Touch{};
+        return true;
+    }
+
+    // Console overlay over the running app, in the order an overlay's life runs.
+    // showOverlay() draws it over every frame from now on. holdGameClock(true) while the
+    // game must not be played under it: update() still runs, but with dt 0 and no touch,
+    // so nothing moves and no tap lands on the game beneath the notice. A game that keeps
+    // its own time through dt sees the hold as a frame that took none - which is why the
+    // hold is on dt and not a pause: a game with nothing to do for a frame has nothing
+    // to get wrong. The overlay ends when its draw() returns false or closeOverlay() is
+    // called, and ending it does two things: asks the game for a whole frame (its own
+    // pixels are under the overlay's on the panel), and opens the input gate, so the
+    // finger that dismissed the overlay cannot act on the game. An overlay belongs to the
+    // app it was shown over; switching apps drops it.
+    void showOverlay(Overlay &o) { overlay_ = &o; }
+    void closeOverlay()
+    {
+        overlay_ = nullptr;
+        clock_held_ = false;
+        requestRedraw();
+        regate_ = true;   // opened on the frame's own clock, right after this update()
+    }
+    void holdGameClock(bool held) { clock_held_ = held; }
+    // The low-battery line over whatever is on screen (battery only; see kBatteryLowPct).
+    void setLowBattery(bool on)
+    {
+        // Its pixels are on the panel: when it goes, the app is asked to paint over them.
+        if (low_battery_ && !on) requestRedraw();
+        low_battery_ = on;
+    }
+
 private:
+    // The engine's frame, in the order both loops run it (the watch's loop() and the
+    // emulator's frame step): enterUpdate/update/leaveUpdate/afterUpdate, then the app's
+    // draw() and drawOverlays().
+    void enterUpdate(float &dt)
+    {
+        if (!clock_held_) return;
+        held_touch_ = input_state_.touch;
+        input_state_.touch = Touch{};
+        dt = 0;
+    }
+    void leaveUpdate()
+    {
+        if (clock_held_) input_state_.touch = held_touch_;
+    }
+    void afterUpdate(int64_t now)
+    {
+        if (!regate_) return;
+        regate_ = false;
+        gateInput(now);
+    }
+    void drawOverlays(Gfx &g, float dt)
+    {
+        if (low_battery_) {
+            static LowBatteryLine line;
+            line.draw(g, input_state_, dt);
+        }
+        if (overlay_ && !overlay_->draw(g, input_state_, dt)) closeOverlay();
+    }
+    void dropOverlay()
+    {
+        overlay_ = nullptr;
+        clock_held_ = false;
+        low_battery_ = false;
+    }
+
+    Overlay *overlay_ = nullptr;
+    bool clock_held_ = false;   // the overlay over the game holds its clock
+    bool low_battery_ = false;
+    Touch held_touch_;          // the frame's touch, kept while the game is told there is none
+    bool regate_ = false;       // an overlay closed: gate the input once update() is done
     // tools/emu runs games on a PC against this same class, and has to be able to hand it
     // the input a frame would have had and see where a game asked to go. Nothing on the
     // watch defines this.
@@ -157,6 +303,25 @@ private:
 
     static void loopEntry(void *arg);
     void loop();
+    // The long hold of PWR that brings the power menu up, after the active app's hold
+    // time (a game keeps the button for longer than a console app). In the header, no
+    // hardware in it: the emulator's frame step runs the same code (engine.cpp is not
+    // linked into the emulator).
+    void stepPowerHold(int64_t now)
+    {
+        if (!(input_state_.held & BTN_B)) {
+            pwr_held_since_us_ = 0;
+        } else if (!pwr_held_since_us_) {
+            pwr_held_since_us_ = now;
+        } else if (power_menu_ && game_ != power_menu_ && !pending_ &&
+                   now - pwr_held_since_us_ >= int64_t(game_->powerPeekS() * 1e6f)) {
+            pwr_peek_s_ = game_->powerPeekS();
+            pwr_hold_s_ = game_->powerHoldS();
+            before_power_ = game_;
+            pending_ = power_menu_;
+        }
+    }
+    void switchPending();
     void activate(Game &app);
     void doSleep(bool keep_frame = false);
     void irisOut();
@@ -166,6 +331,14 @@ private:
     bool sawActivity() const;
 
     void applyInjected(int64_t now);
+    void stepBattery(int64_t now);
+    void drawLowBattery();
+
+    static constexpr int64_t kBatteryPollUs = 5 * 1000000;
+    int64_t battery_t_us_ = 0;
+    int battery_pct_ = -1;           // the smoothed reading
+    int battery_low_pending_ = -1;   // a lower reading seen once, waiting for a second
+    bool battery_fed_ = true;        // on a cable: no warning, no switch-off
 
     Gfx gfx_;
     Presenter presenter_;
@@ -188,6 +361,7 @@ private:
     Game *power_menu_ = nullptr;
     Game *before_power_ = nullptr;
     int64_t pwr_held_since_us_ = 0;
+    float pwr_peek_s_ = POWER_PEEK_S, pwr_hold_s_ = POWER_HOLD_S;   // captured from the interrupted app
     bool shutdown_requested_ = false, restart_requested_ = false;
     volatile bool redraw_req_ = false;
     bool sleep_requested_ = false;
@@ -198,6 +372,8 @@ private:
     int sleep_off_s_ = 1800;
     int64_t last_activity_us_ = 0;
     bool dimmed_ = false;
+    int64_t gate_until_us_ = 0;     // touch before this belongs to the previous screen
+    bool gate_hold_ = false;        // the gate swallowed a press: its release goes too
     int64_t last_frame_us_ = 0;
     std::function<void()> before_sleep_, after_wake_;
     std::function<bool()> hibernate_;

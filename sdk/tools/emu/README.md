@@ -103,7 +103,7 @@ only what is underneath:
 | the presenter streams bands of pixels to the panel | it collects them into a picture |
 | an input task reads touch, buttons and the motion sensor | the front end says what they read |
 | the clock is the chip's | the clock advances by exactly the step it is given |
-| sound goes to the codec | each tone is a line in the log; a game's PCM stream piles up and lands in `build/emu/<game>/audio.wav` at exit - played live too, when `sounddevice` is installed |
+| sound goes to the codec | tones are a line in the log and rendered into the pile with the mixer's own recipe (same envelope, sweep and master gain); a game's PCM stream piles up too, and the whole session lands in `build/emu/<game>/audio.wav` at exit - played live as well, when `sounddevice` is installed; `shot --record` mixes the same WAV into its film as the sound track |
 | saves go to NVS | saves go to `build/emu/<game>/save.txt` |
 
 What a game draws here is what it draws on a watch, to the pixel, and a game that misbehaves
@@ -165,6 +165,10 @@ flat <1|0>        laid on the table (1) or held (0); pitch stacks on top of it
 tilt <ax> <ay> <az>                  gravity as the game sees it, in g
 button b [seconds]                   PWR
 hold b  /  letgo                     PWR down and left down
+overlay <1|0>                        a stand-in console overlay over the game, with the
+                                     game's clock held (update() gets dt 0 and no touch);
+                                     a release takes it down and gates the input. Logs
+                                     "overlay up" lines wait_log can check
 shot <file.png>                      sheet <file.png>   every shot so far, tiled
 wait_pixel <x> <y> <#hex> [tol] [s]  run frames until the pixel is within tol of the
                                      color (default tol 8, timeout 10 s) - scripts keyed
@@ -191,6 +195,10 @@ on the command line: `--define NAME` (repeatable).
 
 `--seed N` changes the dice, `--fresh` forgets the saved scores first, `--quiet` drops the log
 from the console (the game's log still piles up for `wait_log` and `pump_log()`).
+`shot <game> <script> --record clip.mp4` films the whole run (it needs ffmpeg): every stepped
+frame, pixel for pixel at 2x on a black 1080 square, at exactly sixty frames a second of the
+game's own time - the same run gives the same film every time - with the session's audio mixed
+in when the game made any.
 The log is the same one the watch serves at `/log`: whatever the game says with `T->log()`.
 
 It can also be driven from Python, which is how a test that needs to *react* to a game is

@@ -13,12 +13,23 @@
 #include "engine/canvas.h"
 #include "engine/gestures.h"
 #include "engine/polar.h"
+#include "blob_save.h"
 #include "engine/store.h"
+#include "storage/storage.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "loader/loader.h"
+#ifdef _WIN32
+#include <direct.h>   // _mkdir: Windows names it differently, and the emulator is a Windows build too
+#endif
+#include "dirent.h"
+#ifndef _WIN32
+#include <unistd.h>   // rmdir
+#endif
+#include "sys/stat.h"
+#include "sys/types.h"
 
 namespace tat {
 
@@ -42,9 +53,20 @@ struct Host {
     std::vector<void *> allocations;
     std::vector<wc::Canvas *> canvases;
     std::vector<wc::Sheet *> sheets;
+
+    // Blob saves: one envelope-wrapping store and its work buffer, this game's only while
+    // it runs. The buffer is 4 KB and goes in PSRAM like every other sizeable block.
+    tat_blob_store_t blob{};
+    uint8_t *blob_scratch = nullptr;
+    // The package's version, as set on the HostedGame before begin().
+    uint16_t package_version = 0;
 };
 
 Host s;
+
+// The watch keeps blob saves beside the packages; the emulator points this at its own tree
+// before any game begins. `<root>/<game id>/<key>.sav`.
+static const char *s_blob_root = STORAGE_ROOT "/Saves";
 
 // ---- the api, function by function
 
@@ -339,6 +361,51 @@ void api_save_set(const char *key, int value)
     store.set(key, value);
 }
 
+// ---- added in 1.10: blob saves, as files under the storage root
+
+static const char *blobErrorName(int e)
+{
+    switch (e) {
+    case TAT_BLOB_WRITE_FAILED: return "the write failed; it will be retried";
+    case TAT_BLOB_READ_FAILED: return "the file would not read";
+    case TAT_BLOB_CORRUPT: return "the file is not a sound save";
+    case TAT_BLOB_REFUSED: return "refused: key name, size, or too many keys";
+    case TAT_BLOB_NEWER: return "a newer version of this package left that save; left alone";
+    default: return "ok";
+    }
+}
+
+bool api_save_blob(const char *key, const void *buf, int len)
+{
+    if (!s.game) return false;
+    if (len < 0 || (!buf && len > 0)) return false;
+    const int64_t now = esp_timer_get_time();
+    // What failed earlier gets its turn first: a save that arrives while an older one is
+    // still waiting should not leave the older one waiting for a tick that never comes.
+    tat_blob_tick(&s.blob, now, false);
+    const bool ok = tat_blob_set(&s.blob, key, buf, size_t(len), now);
+    if (!ok) ESP_LOGW(s.game->id, "save_blob '%s': %s", key ? key : "?", blobErrorName(s.blob.last_error));
+    return ok;
+}
+
+int api_save_blob_get(const char *key, void *buf, int max)
+{
+    if (!s.game) return -1;
+    if (!key || max < 0 || (!buf && max > 0)) return -1;
+    const int n = tat_blob_get(&s.blob, key, buf, size_t(max));
+    if (n < 0) ESP_LOGW(s.game->id, "save_blob_get '%s': %s", key, blobErrorName(s.blob.last_error));
+    return n;
+}
+
+static void blob_open()
+{
+    s.blob_scratch = static_cast<uint8_t *>(heap_caps_malloc(TAT_BLOB_SCRATCH, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    char dir[128];
+    snprintf(dir, sizeof(dir), "%s/%s", s_blob_root, s.game->id);
+    if (!tat_blob_init(&s.blob, dir, tat_blob_id_hash(s.game->id), s.package_version, s.blob_scratch))
+        ESP_LOGE(TAG, "%s: no folder and no buffer for blob saves; save_blob refuses everything", s.game->id);
+}
+
 // Name -> where the bytes live, shared by asset() and the 1.9 streaming pair.
 // `g_index`/-1 select the loader table; otherwise `table` points at a built-in entry.
 struct AssetWhere {
@@ -501,6 +568,7 @@ tat_api_t s_api = {
     api_tilt_sensitivity,
     api_audio_start, api_audio_push, api_audio_space, api_audio_stop,
     api_asset_size, api_asset_read,
+    api_save_blob, api_save_blob_get,
 };
 
 // The input the game sees is a copy: it must not be able to reach into the engine's.
@@ -554,6 +622,13 @@ void HostedGame::unload()
     s.sheets.clear();
     s.canvases.clear();
     s.allocations.clear();
+    // The game is going: whatever save is still waiting gets its last try now, without
+    // waiting out the delay. After this nobody is left to ask again.
+    if (s.blob_scratch && !tat_blob_tick(&s.blob, esp_timer_get_time(), true))
+        ESP_LOGE(TAG, "%s: a save never landed (%s)", g_.id ? g_.id : "?", blobErrorName(s.blob.last_error));
+    heap_caps_free(s.blob_scratch);
+    s.blob_scratch = nullptr;
+    s.blob = tat_blob_store_t{};
     s.menu.close();
     s.owner = nullptr;
     s.game = nullptr;
@@ -575,6 +650,8 @@ void HostedGame::begin(wc::Engine &e)
     }
     ESP_LOGI(TAG, "%s: begin=%p enter=%p update=%p draw=%p", g_.id ? g_.id : "?", (void *)g_.begin,
              (void *)g_.enter, (void *)g_.update, (void *)g_.draw);
+    s.package_version = package_version_;
+    blob_open();
     if (g_.begin) g_.begin(&s_api);
 }
 
@@ -596,6 +673,7 @@ void HostedGame::update(wc::Engine &e, float dt)
     s.engine = &e;
     s.game = &g_;
     snapshot(e);
+    if (s.blob.pending_len) tat_blob_tick(&s.blob, esp_timer_get_time(), false);
     if (g_.update) g_.update(dt);
 }
 
@@ -628,6 +706,40 @@ bool HostedGame::loadState(const void *buf, size_t len)
 }
 
 void api_set_evict_hook(void (*fn)(void)) { s_evict = fn; }
+
+void set_blob_saves_root(const char *root) { s_blob_root = root; }
+
+// The id is whatever the caller read off a package, so it gets the same restriction a
+// blob key has: a name that cannot reach outside the saves folder.
+bool erase_blob_saves(const char *id)
+{
+    if (!id || !id[0]) return false;
+    for (const char *c = id; *c; c++) {
+        const bool good = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') ||
+                          *c == '_' || *c == '-';
+        if (!good) return false;
+    }
+    char dir[128];
+    snprintf(dir, sizeof(dir), "%s/%s", s_blob_root, id);
+    if (DIR *d = opendir(dir)) {
+        // One level: the folder holds `<key>.sav` and `<key>.tmp`, nothing deeper.
+        while (struct dirent *e = readdir(d)) {
+            char path[512];   // a folder name and one file name, both bounded far below this
+            snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+            remove(path);
+        }
+        closedir(d);
+#ifdef _WIN32
+        _rmdir(dir);
+#else
+        rmdir(dir);   // declared in unistd.h, unlike the Windows name
+#endif
+    }
+    DIR *again = opendir(dir);
+    const bool gone = !again;
+    if (again) closedir(again);
+    return gone;
+}
 
 void api_release_for_game(void)
 {

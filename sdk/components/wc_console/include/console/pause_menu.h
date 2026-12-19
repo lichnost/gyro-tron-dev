@@ -1,7 +1,7 @@
 // The pause screen. Every game shows the same one: swipe left to open it, the same title,
-// the same rows, the same RESUME and HOME buttons, and swipe right or PWR to get back to
-// playing. It owns the open/closed state and the "only redraw when something changed" rule,
-// so a game just says what its rows are.
+// the same rows, the same RESUME, HOME and POWER buttons, and swipe right or PWR to get
+// back to playing. It owns the open/closed state and the "only redraw when something
+// changed" rule, so a game just says what its rows are.
 //
 //   update():
 //       if (ges.swipe_left) menu_.open();
@@ -50,7 +50,8 @@ public:
     // Ask for a repaint. A row tap does this for you.
     void invalidate() { dirty_ = true; }
 
-    // Handles RESUME, HOME, swipe right and PWR itself; a row tap comes back as its index.
+    // Handles RESUME, HOME, POWER, swipe right and PWR itself; a row tap comes back as
+    // its index.
     int update(wc::Engine &e, const wc::Gestures &ges, const wc::InputState &in);
 
     // Draws only when something changed, so a paused game sends nothing to the panel.

@@ -4,7 +4,7 @@
 Shipped: the container (§2), the loader (§6), the USB link (§7) and the manager app (§9).
 Not yet: uninstalling on the watch (§10), the repartition of §5. The authorities for the
 contracts described here are the code:
-`components/tat_api/include/tat/tat_api.h` (the game ABI, API 1.8),
+`components/tat_api/include/tat/tat_api.h` (the game ABI, API 1.10),
 `components/link/include/link/link.h` (the link protocol), `components/loader/loader.c`
 (the container and the loading). Where this document and the code disagree, the code wins.
 Checked against the code 2026-11-04.
@@ -134,6 +134,12 @@ keep.
 C, not C++. Fixed-layout POD structs, explicit widths, no inline functions, no vtables across
 the boundary. This is what lets a game built today keep running on next year's OS.
 
+A game documents itself against this ABI in its brief - the rules as imperatives, the
+pages by their screen names, the save layout, the tuning knobs, the test hooks. The
+skeleton that brief follows, and the conventions this section builds on (screen names,
+`tat_dbg` fixtures, the testing pyramid), are
+[reference/GAME_BRIEF.md](GAME_BRIEF.md).
+
 ### 4.1 What a game exports
 
 ```c
@@ -247,7 +253,7 @@ appended to the end of the struct, so a member's "since" is also where it sits.
 | Group | Members | Since |
 |---|---|---|
 | console | `rgb` (always: a game never packs a colour by hand), `log`, `now_us`, `random` | 1.0 |
-| input | `input()` - buttons (BOOT never reaches a game held), touch, tilt in screen-aligned g and deg/s - and `gestures()` (`tap`, `swipe_left`, `swipe_right`) | 1.0 |
+| input | `input()` - buttons (BOOT never reaches a game held), touch, tilt in screen-aligned g and deg/s - and `gestures()` (`tap`, `swipe_left`, `swipe_right`; a `tap` is a press released within 25 px of where it went down, however long it was held and wherever it wandered in between). The first 450 ms of a game belong to the tap that launched it: touch in that window is swallowed, and so is the release of a finger still down when it ends. PWR (`TAT_BTN_B`) is the game's secondary action, holds included: the console's power menu waits until 7 s of hold (the pause menu's POWER row opens it without a hold), and the power chip still cuts the power after its own 10 s hold - so a game may treat holds up to ~7 s as its own, and must not expect longer ones to come back as anything | 1.0 |
 | frame rotation | tilt also carries rx/ry/rz (deg) + rdt (s) - the gyro integrated over the whole frame at the IMU's own rate, corrected like gx. An orientation filter must turn by this, not by gx*dt: the wrist speeds up and slows inside a frame, one instantaneous sample stretched over dt misses most of a sweep, and heading has no reference to correct the miss back (paid for on hardware) | 1.8 |
 | memory | `alloc`, `free` - everything a game takes is given back at `unload`, so a game that forgets cannot leak across launches | 1.0 |
 | canvas | `canvas_create` (scale 2 -> 233x233, scale 3 -> 155x155), `canvas_destroy`, `canvas_width`, `canvas_pixels` | 1.0 |
@@ -255,6 +261,7 @@ appended to the end of the struct, so a member's "since" is also where it sits.
 | drawing | `canvas_clear`, `canvas_pixel`, `canvas_fill_rect`, `canvas_rect`, `canvas_line`, `canvas_fill_circle`, `canvas_text`, `canvas_text_centered` | 1.0 |
 | sprites | `sheet_load` (PNG, frames side by side), `canvas_sprite`, `canvas_sprite_scaled`; `sheet_pixels` + `sheet_info` hand the sheet's own indices over for games that blit (e.g. repaint one car into several liveries) | 1.0 / 1.2 |
 | present | `canvas_present`, `canvas_present_rotated` (keeps the world upright while the watch turns like a wheel) | 1.0 |
+| what present costs | the console diffs each presented row against what the panel already shows and sends only the rows that differ, so a frame that repainted everything but moved one sprite pays for the rows the sprite crossed. Identical bytes are skipped, nothing else: a frame whose pixels all came out the same as last time costs nothing on the wire. A game that presents only when something changed still spends the least | 1.0 |
 | pause menu | `menu_open`, `menu_close`, `menu_is_open`, `menu_invalidate`, `menu_update`, `menu_draw`, `menu_sound_row`, `menu_toggle_sound`, `ui_color` | 1.0 |
 | banner | `canvas_banner` - the shared LEVEL 3 / GAME OVER panel over the play area | 1.1 |
 | polar | `polar_angles`, `polar_radii` - per-screen-pixel angle/radius tables (~870 KB; NULL if they could not be built, and the game must cope) | 1.2 |
@@ -265,6 +272,7 @@ appended to the end of the struct, so a member's "since" is also where it sits.
 | saves | `save_get(key, &value, limit)` / `save_set(key, value)` - ints, in this game's own namespace, erased with the game; `get` leaves the value alone when nothing is stored | 1.0 |
 | assets | `asset(name, &len)` - the package's `ASST` sections, in place; the game never learns whether it came from the firmware image or the `.tat`. Watch it: the console materializes the whole file in PSRAM for that pointer | 1.0 |
 | asset streaming | `asset_size(name)` / `asset_read(name, offset, dst, n)` - ranges read straight from the package, nothing held beyond the bytes the game keeps. For a game that carries one big bundle, materializing it as a pointer can cost half the free PSRAM; reads past the end are clamped, `size` is 0 for an unknown name | 1.9 |
+| blob saves | `save_blob(key, buf, len)` / `save_blob_get(key, buf, max)` - a few byte arrays of up to 4 KB per game, under string keys; the console adds the envelope. See below | 1.10 |
 
 Notes that matter:
 
@@ -299,15 +307,151 @@ Notes that matter:
   the sky = the view goes up, theta positive; top edge away = the view goes down. The
   golden shot `games/duckhunt/tests/golden/tip_toward.png` (script `pitch +` shows the
   sky) fails the regression run if the sign flips.
-- **Saves are ints, not buffers.** A game's settings, scores and (via a little packing) its
-  states are 32-bit values under string keys. Anything bigger travels by sleep snapshots
-  (§4.1's `state_save`) or the game's own asset tables.
+- **Small saves are ints; bigger ones are blobs.** A game's settings and scores are 32-bit
+  values under string keys (`save_get`/`save_set`). State that does not fit in a few ints -
+  a story's flags, a pet - goes through `save_blob`/`save_blob_get` (below). The transient
+  "where was I" for deep sleep is the sleep snapshot (§4.1's `state_save`).
 - **The shared look is the whole pause menu and the banner.** There is no `ui_row`/`ui_button`
   layout kit: games that need their own screens build them from canvas calls, and the console's
   menus stay consistent because they are the console's, not the games'.
 - **No file system.** Games can't read storage. Saves go through `save_*`, content comes from
   the package. That is what makes uninstall complete, and what makes a shared game safe to
   run.
+
+#### Blob saves (API 1.10)
+
+`save_blob(key, buf, len)` stores `len` bytes under `key`; `save_blob_get(key, buf, max)`
+copies them back and returns the length. The console wraps every blob in an envelope of its
+own - the game id's hash, the package version, the length, a CRC-32 - which the game never
+sees (`components/tat_api/blob_save.c`, the host side in `components/tat_api/tat_host.cpp`).
+What the envelope buys:
+
+- **Corrupt is the same as absent.** A file whose CRC, length or game hash does not check
+  out reads as 0 bytes (nothing stored), so the game falls back to its own defaults rather
+  than to half a save. It is then written over.
+- **A newer package's save is never touched.** A blob left by package version 4 is neither
+  handed to nor overwritten by version 3: `save_blob_get` answers 0, `save_blob` false.
+  The game plays fresh until the update comes back and finds its save where it left it. An
+  older save is handed out as it is, so the game still versions its own layout and refuses
+  what it cannot read.
+- **A game cannot erase its own progress.** A zero-length save is refused and changes
+  nothing. There is no erase call.
+- **Writing the same bytes is not a write.** `save_blob` compares against what is stored
+  and returns true without touching the flash when it is identical.
+- **A failed write is retried.** `save_blob` returns false when the bytes are not on the
+  storage. The console keeps the latest bytes for that key and retries with a doubling wait
+  (1 s up to 256 s), on the next save, every frame and one last time when the game goes
+  away; a save of the same key in the meantime replaces what is being retried. Only one key
+  waits at a time - a second failing key drops the first.
+
+Limits, all enforced by the console: keys are `[A-Za-z0-9_-]`, at most 11 characters, 8 per
+game; one blob is at most 4096 bytes. Anything else is refused outright (false / -1).
+`save_blob_get` returns -1 also when the stored blob is longer than `max` or the storage
+would not answer; 0 means nothing is stored. Save when something changed, not every frame: identical bytes are free, but a blob that
+differs each frame is a flash write each frame.
+
+Blobs are files: `/data/Saves/<game id>/<key>.sav` on the FAT partition, written to a
+temporary name and renamed into place. Like the int saves they are kept when a game is
+uninstalled and found again when it comes back (§7); `tat::erase_blob_saves(id)` in
+`components/tat_api/include/tat/tat_host.h` is the call that takes them with it.
+
+A game that uses these requires `api_minor >= 10`; an older console refuses to load it
+rather than hand it a table with NULLs at the end.
+
+#### The save contract (what the game does with these)
+
+The console owns the envelope; the game owns the layout. The discipline that keeps a
+save readable across updates, in short:
+
+- **Write the layout down.** Every game's brief carries a Save layout section: the
+  keys, the blob formats with their versions, what each field means, and the
+  migration rule. `games/echo/docs/BRIEF.md` is the worked example.
+- **Version inside the game, and refuse rather than guess.** A snapshot or blob
+  starts with its format's version; a load that does not match what the running
+  build knows is refused (`false` / fresh start), never interpreted another way.
+  Field values are validated against their tables before use - a corrupted save is
+  refused whole, never half-loaded into state that would run off the end of an array.
+- **Append-only.** A new field extends the layout with a version bump; the loader
+  accepts exactly the current version's size or an older version's frozen size and
+  zero-fills the tail. Renaming or reusing a key - or a save field - silently resets
+  somebody's progress.
+- **Level and content indexes are identities.** A save holds an index into a table;
+  append levels, never reorder or remove. A level's content may change; its index
+  may not mean something else.
+- **Packed saves share one description.** `tat/tat_bits.h` (ships with the ABI, part
+  of the exported SDK) packs and unpacks with the same calls, so the two cannot
+  drift: `v = tat_bits_io(&b, v, n)` stores v's low n bits or gives back the n bits
+  stored there. Before letting a packed blob replace the stored one, pack it, read
+  it back, and check it unpacks to the same state.
+- **Pin a real blob.** A game's tests carry a committed fixture - real bytes a
+  scripted session produced - compared byte for byte forever, so a layout change
+  announces itself instead of quietly resetting scores
+  (`games/echo/tests/test_save.py` is the pattern, and `--record` is how the fixture
+  is written once).
+- **The game cannot erase, and does not need to.** A zero-length blob write is
+  refused; ints stay until the game is uninstalled. When a key's meaning changes,
+  the old meaning stays documented in the brief.
+
+#### Screen names and debug hooks (the conventions that make a game testable)
+
+Two conventions, both of them convention rather than ABI - a package without either
+still runs everywhere:
+
+**Screens log their names.** A game writes one line per screen transition,
+`screen=<game id>_<page>`, lowercase snake - `screen=echo_show`. The prefix is the
+package's own id, which is what keeps names unique across every game without a
+registry. A scripted run asserts where the game is with `expect_log "screen=..."`,
+and the packer warns (`mktat.py`, warning-level) when a `screen=` literal does not
+carry its own package's prefix. The names a game uses live in its brief's page table.
+
+**Fixtures go through `tat_dbg`.** A game may implement
+
+```c
+void tat_dbg(const char *cmd);
+```
+
+and say in its brief's Test hooks section what each command does. The emulator's
+`dbg "<command>"` script word calls it; the watch never does - the loader looks up
+nothing beyond the descriptor - so the exported name costs a package nothing, and a
+game without the hook is untouched. Commands jump into deep state through the game's
+own code paths, deterministically: what a scripted run sees afterwards is a state
+play could have reached. `echo` is the reference (`stats`, `pattern`, `best <n>`,
+`round <n>`, `win`, `lose`).
+
+`expect_log "<regex>" [seconds]` is the assertion form of `wait_log`: the line must
+be in the pile already or arrive within the limit, and everything up to and
+including it is consumed, so a scenario asserts state in order - screens, pattern
+dumps, `stats` lines. These words exist in `tools/emu`; `tools/hw_debug.py` keeps
+its `waitlog`, and a device-side `dbg` waits for a link command to carry it.
+
+#### Testing a game: the pyramid (the pattern)
+
+Every game with real mechanics ships host tests, cheapest first, all of them running
+the game's real code on the PC through `tools/emu` - no copies, no drawing stubs.
+`games/echo/tests/` is the worked example of the whole stack:
+
+1. **The save contract.** A committed real blob compared byte for byte, the refusals
+   tested, the int keys proved across a restart (`test_save.py`;
+   `tests/emu_state.py` round-trips every game's snapshot).
+2. **Recorded solutions.** A winning input trace per seed, recorded once by a
+   perfect player and committed under `tests/solutions/`, replayed open loop - the
+   script runs as written, nothing reads back - with every round asserted. A change
+   to pacing (`tune.h`), the pattern rolls, or input handling breaks the replay
+   loudly on the exact round where it broke. A regression on the rules, not a proof
+   the game can be won (`test_solutions.py`).
+3. **A winnability bot over a modelled hand.** A closed-loop player reading the
+   game's own telemetry each frame and answering the way a hand does - a beat late,
+   a little off target, with a memory that slips as the pattern grows. Its per-round
+   solve table is the difficulty metric; `--gate N` turns "rounds up to N stay
+   solvable ≥80%" into a pass/fail check (`bot.py`). The noise is seeded, so a
+   failing run replays.
+4. **Anti-funnel and balance sweeps.** Where the design says a kind of player must
+   fail, a sweep proves it - and a rejected tuning candidate is recorded with the
+   reason in the brief's known-gaps section, not retuned silently later.
+
+What is deliberately absent at our scale: per-game C++ test binaries with their own
+physics step - our games' logic runs under the emulator, which is the same code the
+watch runs, and the pyramid above is the same shape one directory per game.
 
 ### 4.3 Porting a game to the API
 
@@ -661,7 +805,7 @@ Shipped:
   the link.
 - **The loader (§6)** - a relocatable ELF linked at address 0, fixed up into PSRAM at load
   time, executing from there. Handles exactly one relocation type, `R_XTENSA_32`.
-- **The game ABI (§4)** - every factory game runs through the api table on API 1.8. Pocket
+- **The game ABI (§4)** - every factory game runs through the api table on API 1.10. Pocket
   Watch stays a firmware app on purpose (§1).
 - **The manager app (§9)** - Avalonia GUI + CLI, attached to GitHub releases.
 

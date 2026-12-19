@@ -33,7 +33,12 @@ python tools by hand.
    `"production"` when done.
 3. Read the header, `components/tat_api/include/tat/tat_api.h`, and
    `cli.py constraints` (the platform's hard rules), and one example game -
-   `games/echo/` is the reference.
+   `games/echo/` is the reference, its `docs/BRIEF.md` the worked example of the
+   per-game brief every game starts with
+   (docs/reference/GAME_BRIEF.md: product contract, pages by screen name, save
+   layout, tuning knobs in `tune.h`, test hooks). The two conventions a game ships
+   from its first build: screens log `screen=<id>_<page>` per transition, and the
+   fixture commands go through `tat_dbg` - the build-test skill drives both.
 4. Write the game into `<id>.c`. Edit the template; do not start from an empty file.
 5. Iterate autonomously - the **gyrotron-build-test** skill owns this loop:
    `cli.py compile <id>` -> `cli.py shot <id> "<script>"` -> look at the PNGs -> fix.

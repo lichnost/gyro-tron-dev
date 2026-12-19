@@ -44,6 +44,13 @@ A script is steps separated by ; or newlines:
     wait_log "<regex>" [seconds]
                            run frames until the game has logged a matching line (its own
                            T->log output; also works with --quiet)
+    expect_log "<regex>" [seconds]
+                           the assertion form: the line must arrive within the limit and
+                           everything up to it is consumed, so the next expect_log
+                           asserts what came after - a scenario checks state in order
+    dbg "<command>"        a fixture command to the game through its tat_dbg hook
+                           (what each command does is the game's brief's to say); fails
+                           the script if the game ships no hook
 """
 import argparse
 import ctypes
@@ -65,6 +72,7 @@ BTN_B = 2
 
 # The console's sources that a game stands on, compiled unchanged.
 CONSOLE_SOURCES = [
+    "components/tat_api/blob_save.c",
     "components/tat_api/tat_host.cpp",
     "components/engine/canvas.cpp",
     "components/engine/font5x7.cpp",
@@ -75,6 +83,7 @@ CONSOLE_SOURCES = [
     "components/engine/autocal.cpp",
     "components/wc_console/banner.cpp",
     "components/wc_console/pause_menu.cpp",
+    "components/wc_console/power_menu.cpp",
     "components/lodepng/lodepng.cpp",
 ]
 # The console's own screens, which are not games: `emu.py play @boot`. Each screen
@@ -123,6 +132,25 @@ INCLUDES = [
     "components/net/include",
     "components/loader/include",
 ]
+
+# Warnings are errors in what we own: the console's own sources (the vendored PNG
+# decoder excepted) and a game's own sources. Vendored code is exempt, two ways: a
+# ported game tells by its forced prelude (include/cd_preload.h remaps libc), and a
+# vendored core dropped into a subfolder carries its provenance README.md beside its
+# code. Their warnings are not ours to fix.
+VENDORED_SOURCES = ["components/lodepng/lodepng.cpp"]
+
+
+def strict_sources(sources, game_dir, game_sources, vendored_game):
+    exempt = set(VENDORED_SOURCES)
+    if game_dir:
+        for src in game_sources:
+            d = os.path.dirname(src)
+            if d != game_dir and os.path.isfile(os.path.join(d, "README.md")):
+                exempt.add(src)
+    if vendored_game:
+        exempt.update(game_sources)
+    return set(sources) - exempt
 
 
 # ---------------------------------------------------------------------------- building
@@ -198,6 +226,14 @@ def build(game, force=False, verbose=False, extra_defines=()):
     # not export; the emulator applies it too, so both builds share one source.
     preload = os.path.join(game_inc, "cd_preload.h") if game_inc else ""
     forced = ["/FI" + preload] if game_inc and os.path.isfile(preload) else []
+    vendored_game = bool(forced)
+    strict = strict_sources(sources, game_dir, set(game_sources), vendored_game)
+    # Every game's build force-includes the fixture-hook export prelude (a define, so
+    # a game without the hook is untouched): the driver finds tat_dbg by name, and
+    # MSVC exports only annotated symbols.
+    forced = ["/FI" + os.path.join(HERE, "stubs", "tat_dbg_export.h")] + forced
+    gcc_forced = ["-include", os.path.join(HERE, "stubs", "tat_dbg_export.h")] + \
+        (["-include", preload] if game_inc and os.path.isfile(preload) else [])
     t0 = time.time()
     if msvc:
         cl, env = msvc
@@ -210,16 +246,25 @@ def build(game, force=False, verbose=False, extra_defines=()):
         game_c = [s for s in sources if s.endswith(".c") and s in game_sources]
         console_c = [s for s in sources if s.endswith(".c") and s not in game_c]
         cpp_files = [s for s in sources if not s.endswith(".c")]
+        # Warnings are errors in what we own (strict_warnings); vendored code warns.
+        def with_wx(files):
+            return ([cl, "/nologo", "/c", "/O2", "/MD", "/W3", "/WX", "/wd4100", "/wd4996", "/wd4244", "/wd4305",
+                     "/wd4267", "/wd4018", "/wd4146", "/D_USE_MATH_DEFINES", "/D_CRT_SECURE_NO_WARNINGS", "/utf-8",
+                     "/Fo" + work + os.sep] + ["/I" + i for i in incs] + ["/D" + d for d in defines] + files)
+        def plain(files):
+            return common + files
+        def msvc_for(files):
+            return with_wx if all(s in strict for s in files) else plain
         # errors='replace': on a non-English Windows cl.exe emits locale-encoded
         # diagnostics that would kill the output reader mid-build.
-        r = subprocess.run(common + ["/std:c17"] + console_c, env=env, capture_output=True, text=True,
+        r = subprocess.run(msvc_for(console_c)(["/std:c17"] + console_c), env=env, capture_output=True, text=True,
                            errors="replace")
         if r.returncode == 0 and game_c:
-            r = subprocess.run(common + forced + ["/std:c17"] + game_c, env=env, capture_output=True, text=True,
+            r = subprocess.run(msvc_for(game_c)(forced + ["/std:c17"] + game_c), env=env, capture_output=True, text=True,
                                errors="replace")
         if r.returncode == 0:
-            r = subprocess.run(common + ["/std:c++20", "/EHsc"] + cpp_files, env=env, capture_output=True, text=True,
-                               errors="replace")
+            r = subprocess.run(msvc_for(cpp_files)(["/std:c++20", "/EHsc"] + cpp_files), env=env,
+                               capture_output=True, text=True, errors="replace")
         if r.returncode == 0:
             objs = [os.path.join(work, os.path.splitext(os.path.basename(s))[0] + ".obj") for s in sources]
             # The map is what turns a crash address into a function - tools/emu/sym.py
@@ -236,10 +281,14 @@ def build(game, force=False, verbose=False, extra_defines=()):
         for s in sources:
             o = os.path.join(work, os.path.basename(s) + ".o")
             is_c = s.endswith(".c")
-            cmd = [cc if is_c else cxx, "-c", "-O2", "-fPIC", "-std=gnu17" if is_c else "-std=gnu++20", "-w", "-o", o, s]
+            # Warnings are errors in what we own; vendored code warns (and only there).
+            warn = ["-Werror", "-Wall", "-Wextra", "-Wno-unused-parameter"] \
+                if s in strict else ["-w"]
+            cmd = [cc if is_c else cxx, "-c", "-O2", "-fPIC", "-std=gnu17" if is_c else "-std=gnu++20"] \
+                + warn + ["-o", o, s]
             cmd += ["-I" + i for i in incs] + ["-D" + d for d in defines]
             if s in game_sources:
-                cmd += forced
+                cmd += gcc_forced
             r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
             if r.returncode:
                 sys.exit(r.stdout + r.stderr)
@@ -307,12 +356,20 @@ class Console:
         L.emu_options.argtypes = [ctypes.c_char_p, ctypes.c_uint, ctypes.c_int]
         L.emu_input.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint] + [ctypes.c_float] * 10
         L.emu_step.argtypes = [ctypes.c_float]
+        L.emu_overlay.argtypes = [ctypes.c_int]
         L.emu_state_save.argtypes = [ctypes.c_char_p, ctypes.c_uint]
         L.emu_state_save.restype = ctypes.c_int
         L.emu_state_load.argtypes = [ctypes.c_char_p, ctypes.c_uint]
         L.emu_state_load.restype = ctypes.c_bool
         L.emu_log_take.argtypes = [ctypes.c_char_p, ctypes.c_int]
         L.emu_log_take.restype = ctypes.c_int
+        # The game's fixture hook, if it ships one (docs/reference/GAME_API.md, debug
+        # hooks): the `dbg` script word calls it, the firmware never does.
+        try:
+            self.dbg = L.tat_dbg
+            self.dbg.argtypes = [ctypes.c_char_p]
+        except AttributeError:
+            self.dbg = None
         L.emu_frame.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]
         L.emu_game_name.restype = ctypes.c_char_p
         # The game's own PCM render piles up in the library until taken (see emu_core.cpp).
@@ -377,6 +434,7 @@ class Console:
         self._abuf = (ctypes.c_int16 * 8192)()
         self.audio_rate = L.emu_audio_rate()
         self.audio = bytearray()   # every sample the game generated; a WAV at close()
+        self.on_frame = None   # set to record: called after every stepped frame
         self.time = 0.0
 
     @staticmethod
@@ -495,7 +553,10 @@ class Console:
                            r[0] + self.gyro_bias[0] * dt, r[1] + self.gyro_bias[1] * dt,
                            r[2] + self.gyro_bias[2] * dt, dt)
         self.time += dt
-        return self.lib.emu_step(dt) != 0
+        done = self.lib.emu_step(dt) != 0
+        if self.on_frame:
+            self.on_frame()
+        return done
 
     def run(self, seconds, dt=1 / 60):
         home = False
@@ -567,6 +628,19 @@ class Console:
 
 # ---------------------------------------------------------------------------- scripted
 
+def quoted_args(words):
+    """The words after a script op, where one argument may be a quoted string that
+    carries spaces: `expect_log "echo_state best=2" 5` -> ('echo_state best=2', '5').
+    An unquoted first word keeps today's shape (quotes stripped), so older scripts
+    run unchanged. None when the words do not fit that shape."""
+    joined = " ".join(words)
+    m = re.fullmatch(r'"([^"]*)"(?:\s+([\d.]+))?\s*|"(\S+)"?(?:\s+([\d.]+))?\s*', joined)
+    if not m:
+        return None
+    return m.group(1) if m.group(1) is not None else (m.group(3) or "").strip("\"'"), \
+        m.group(2) or m.group(4)
+
+
 def run_script(console, script, out_dir):
     from PIL import Image
     shots = []
@@ -595,6 +669,9 @@ def run_script(console, script, out_dir):
                 console.step()
             console.touch = (False, x1, y1)
             console.run(0.05)
+        elif op == "overlay":     # a console overlay over the game, its clock held; `overlay 0` takes it down
+            console.lib.emu_overlay(int(a[0]))
+            console.run(1 / 60)
         elif op == "tilt":
             console.tilt = tuple(map(float, a[:3]))
         elif op == "turn":
@@ -643,8 +720,11 @@ def run_script(console, script, out_dir):
             # Frames until the game has logged a matching line (T->log output, drained
             # from the library's pile even under --quiet). The game's own telemetry -
             # its debug defines - is what makes aim/tilt checks assertable at all.
-            pattern = a[0].strip("\"'")
-            limit = float(a[1]) if len(a) > 1 else 30.0
+            q = quoted_args(a)
+            if not q:
+                sys.exit(f"wait_log: cannot read the pattern from {a}")
+            pattern, limit_s = q
+            limit = float(limit_s) if limit_s else 30.0
             try:
                 rx = re.compile(pattern)
             except re.error as e:
@@ -656,6 +736,38 @@ def run_script(console, script, out_dir):
                     sys.exit(f"wait_log: no line matching {pattern!r} within {limit}s")
                 console.step()
                 console.pump_log()
+        elif op == "expect_log":
+            # The assertion form of wait_log, for scenarios that check state in order:
+            # the matching line must be in the pile already or arrive within the limit,
+            # and everything up to and including it is consumed - the next expect_log
+            # asserts what came after, not the same line again.
+            q = quoted_args(a)
+            if not q:
+                sys.exit(f"expect_log: cannot read the pattern from {a}")
+            pattern, limit_s = q
+            limit = float(limit_s) if limit_s else 5.0
+            try:
+                rx = re.compile(pattern)
+            except re.error as e:
+                sys.exit(f"expect_log: bad regex {pattern!r}: {e}")
+            end = console.time + limit
+            while True:
+                console.pump_log()
+                hit = next((i for i, l in enumerate(console.log_lines) if rx.search(l)), None)
+                if hit is not None:
+                    del console.log_lines[:hit + 1]
+                    break
+                if console.time >= end:
+                    sys.exit(f"expect_log: no line matching {pattern!r} within {limit}s "
+                             f"(logged since the last expectation: {console.log_lines[-3:]})")
+                console.step()
+        elif op == "dbg":
+            # A fixture command to the game, through its own tat_dbg hook. A game
+            # without one fails the script here rather than silently doing nothing.
+            if console.dbg is None:
+                sys.exit(f"dbg: {console.game} ships no tat_dbg fixture hook "
+                         "(docs/reference/GAME_API.md, debug hooks)")
+            console.dbg(" ".join(a).strip().strip("\"'").encode())
         elif op == "shot":
             path = a[0] if os.path.isabs(a[0]) else os.path.join(out_dir, a[0])
             os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
@@ -678,6 +790,31 @@ def run_script(console, script, out_dir):
 
 
 # ---------------------------------------------------------------------------- the window
+
+FILM_SIZE = 1080   # the film's square; the screen sits 2x on it, centered on black
+
+
+def film_open(path):
+    """An ffmpeg pipe for raw rgb24 frames of FILM_SIZE x FILM_SIZE. The caller feeds one
+    frame per stepped frame of game time, so the film is exactly sixty frames a second of
+    the game's own clock - smooth even where the window was not."""
+    if not shutil.which("ffmpeg"):
+        sys.exit("recording needs ffmpeg on the PATH")
+    os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
+    return subprocess.Popen(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-r", "60",
+         "-s", f"{FILM_SIZE}x{FILM_SIZE}", "-i", "-", "-c:v", "libx264", "-preset", "fast",
+         "-crf", "12", "-pix_fmt", "yuv420p", "-movflags", "+faststart", path], stdin=subprocess.PIPE)
+
+
+def film_frame(console):
+    """The frame to film: the screen pixel for pixel at 2x, on a black square."""
+    from PIL import Image
+    film = Image.new("RGB", (FILM_SIZE, FILM_SIZE), (0, 0, 0))
+    film.paste(Image.frombytes("RGB", (SCREEN, SCREEN), console.frame(corner=(0, 0, 0))).resize((932, 932), Image.NEAREST),
+               ((FILM_SIZE - 932) // 2, (FILM_SIZE - 932) // 2))
+    return film
+
 
 def play(console, zoom=1.0, record=None):
     """A window to play in. With `record`, what is played is also filmed: every frame, pixel for
@@ -708,15 +845,7 @@ def play(console, zoom=1.0, record=None):
     status = tk.Label(root, bg="#0e0e1c", fg="#8a97c0", font=("Consolas", 9))
     status.pack(pady=(0, 10))
 
-    film = None
-    if record:
-        if not shutil.which("ffmpeg"):
-            sys.exit("recording needs ffmpeg on the PATH")
-        os.makedirs(os.path.dirname(os.path.abspath(record)) or ".", exist_ok=True)
-        film = subprocess.Popen(
-            ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "1080x1080", "-r", "60",
-             "-i", "-", "-c:v", "libx264", "-preset", "fast", "-crf", "12", "-pix_fmt", "yuv420p", "-movflags",
-             "+faststart", record], stdin=subprocess.PIPE)
+    film = film_open(record) if record else None
 
     state = {"turn": 0.0, "pitch": 0.0, "yaw": 0.0, "flat": False, "keys": set(), "quit": False, "photo": None, "last": time.time(), "shot": 0}
 
@@ -780,10 +909,7 @@ def play(console, zoom=1.0, record=None):
             speaker.write(memoryview(console.audio)[played:])
             played = len(console.audio)
         if film:
-            shot = Image.new("RGB", (1080, 1080), (0, 0, 0))
-            shot.paste(Image.frombytes("RGB", (SCREEN, SCREEN), console.frame(corner=(0, 0, 0))).resize((932, 932), Image.NEAREST),
-                       (74, 74))
-            film.stdin.write(shot.tobytes())
+            film.stdin.write(film_frame(console).tobytes())
         img = Image.frombytes("RGB", (SCREEN, SCREEN), console.frame(corner=(14, 14, 28)))
         if zoom != 1.0:
             img = img.resize((size, size), Image.NEAREST)
@@ -815,6 +941,9 @@ def main():
     s.add_argument("--seed", type=int, default=1, help="the dice; the same seed is the same run")
     s.add_argument("--fresh", action="store_true", help="forget the saved scores first")
     s.add_argument("--quiet", action="store_true", help="no log")
+    s.add_argument("--record", metavar="FILE.mp4",
+                   help="film the whole scripted run (needs ffmpeg); the session's own "
+                        "audio is mixed in when the game made any")
     s.add_argument("--asset", action="append", default=[], metavar="NAME=PATH",
                    help="stand in a file for one the game packages (repeatable)")
     s.add_argument("--define", action="append", default=[], metavar="NAME",
@@ -847,11 +976,29 @@ def main():
     assets = [a.split("=", 1) for a in args.asset]
     console = Console(args.game, seed=args.seed, quiet=args.quiet, fresh=args.fresh, verbose=True,
                       assets=assets, defines=tuple(args.define))
+    film = film_open(args.record) if args.record else None
+    if film:
+        console.on_frame = lambda: film.stdin.write(film_frame(console).tobytes())
     try:
         run_script(console, script, args.out or os.path.join(OUT, args.game))
     finally:
         console.dump_log_tail()
+    if film:
+        film.stdin.close()
+        film.wait()
     console.close()
+    if film:
+        # The WAV only exists once close() has written it, so the sound is muxed after
+        # the fact; a game that made none leaves the film as it is.
+        if console.audio:
+            wav = os.path.join(OUT, console.game, "audio.wav")
+            part = args.record + ".mux.tmp.mp4"   # ffmpeg picks the muxer from the extension
+            if subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", args.record, "-i", wav,
+                               "-c:v", "copy", "-c:a", "aac", part]).returncode == 0:
+                os.replace(part, args.record)
+            else:
+                print("audio mux failed - the film stays silent")
+        print("filmed", args.record)
 
 
 if __name__ == "__main__":

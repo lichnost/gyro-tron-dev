@@ -98,6 +98,8 @@ void UpdateApp::update(Engine &e, float dt)
             ota_server_start();
             go(St::Ready);
             break;
+        // Saved: kept without joining, so there is no network here to update over.
+        case WifiSetup::Result::Saved:
         case WifiSetup::Result::Cancelled: exit(e); break;
         default: break;
         }

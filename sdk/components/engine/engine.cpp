@@ -122,6 +122,8 @@ void Engine::activate(Game &app)
         game_->leave(*this);
     }
     game_ = &app;
+    dropOverlay();   // an overlay belongs to the app it was shown over
+    gateInput(esp_timer_get_time());
     gfx_.clear(colors::black);
     if (!app.begun_) {
         app.begun_ = true;
@@ -161,6 +163,9 @@ void Engine::quiesce()
     if (game_) game_->leave(*this);   // enter() runs again on wake
     input_.pause(true);
     display_sleep(true);
+    // The panel's memory is not assumed to survive its sleep: whatever the presenter
+    // last sent is not what the screen shows any more.
+    presenter_.invalidate();
     touch_sleep(true);
     imu_sleep(true);
     // Don't wake instantly on the click that asked for sleep.
@@ -320,6 +325,30 @@ void Engine::injectButton(uint32_t mask, int ms)
 // frozen gravity heals itself long before anyone picks it up and wonders why tilt died.
 static constexpr int64_t kInjectedTiltUs = 60 * 1000000LL;
 
+// The battery, as the engine acts on it. Read every few seconds because nothing else
+// polls it while a game runs; a drop is believed only when two reads in a row agree, so a
+// sag under load shows as a warning a few seconds late rather than a cliff, while a rise
+// (the cable going in, above all) counts at once. Nothing fires on external power.
+void Engine::stepBattery(int64_t now)
+{
+    if (now - battery_t_us_ < kBatteryPollUs) return;
+    battery_t_us_ = now;
+    const int raw = pmu_battery_percent();
+    if (pmu_charging() || pmu_usb_power() || raw < 0) {
+        battery_pct_ = raw;
+        battery_low_pending_ = -1;
+        battery_fed_ = true;
+        return;
+    }
+    battery_fed_ = false;
+    if (raw >= battery_pct_ || raw == battery_low_pending_) {
+        battery_pct_ = raw;
+        battery_low_pending_ = -1;
+    } else {
+        battery_low_pending_ = raw;
+    }
+}
+
 void Engine::injectTilt(float ax, float ay, float az)
 {
     inj_.tilt_until = std::isnan(ax) ? 0 : esp_timer_get_time() + kInjectedTiltUs;
@@ -352,6 +381,15 @@ void Engine::applyInjected(int64_t now)
     }
 }
 
+void Engine::switchPending()
+{
+    if (!pending_) return;
+    Game *next = pending_;
+    pending_ = nullptr;
+    activate(*next);
+    input_state_ = InputState{};   // don't leak this frame's taps into the new app
+}
+
 bool Engine::sawActivity() const
 {
     const InputState &in = input_state_;
@@ -379,16 +417,28 @@ void Engine::loop()
 
         input_.snapshot(input_state_);
         applyInjected(t0);
+        inputGated(input_state_, t0);
 
         // Auto off when nobody's using it: dim for the last 10 s, then power down.
         const bool busy = game_->keepAwake() || (keep_awake_ && keep_awake_());
         if (sawActivity() || busy) last_activity_us_ = t0;
+        stepBattery(t0);
+        setLowBattery(!battery_fed_ && battery_pct_ <= kBatteryLowPct);
+        // At the floor the cell is about to go under the voltage the chip needs to write
+        // a snapshot, let alone boot. Keep what was running exactly as the deep-sleep
+        // path does, then let the power chip let go - before the brownout does it.
+        if (!battery_fed_ && battery_pct_ >= 0 && battery_pct_ <= kBatteryOffPct) {
+            ESP_LOGW(TAG, "battery at %d%%, switching off", battery_pct_);
+            if (hibernate_ && !hibernate_()) ESP_LOGW(TAG, "nothing snapshotted before power off");
+            doShutDown();
+        }
         if (auto_off_s_ > 0) {
             const int64_t idle = t0 - last_activity_us_;
             const bool warn = idle > int64_t(auto_off_s_ - 10) * 1000000;
-            if (warn != dimmed_) {
-                display_dim(warn);
-                dimmed_ = warn;
+            const bool dim = warn || low_battery_;
+            if (dim != dimmed_) {
+                display_dim(dim);
+                dimmed_ = dim;
             }
             if (idle > int64_t(auto_off_s_) * 1000000) {
                 // Sleep, not straight to deep sleep: the screen has just dimmed, so the
@@ -399,35 +449,27 @@ void Engine::loop()
                 idle_sleep_ = true;
                 sleep_requested_ = true;
             }
-        } else if (dimmed_) {
-            display_dim(false);
-            dimmed_ = false;
+        } else if (dimmed_ != low_battery_) {
+            display_dim(low_battery_);
+            dimmed_ = low_battery_;
         }
+        // Rows the panel missed are back on it the next time the app draws them; ask.
+        if (presenter_.lostFrame()) requestRedraw();
 
-        // Console-wide: a long hold of PWR is the power menu.
-        if (!(input_state_.held & BTN_B)) {
-            pwr_held_since_us_ = 0;
-        } else if (!pwr_held_since_us_) {
-            pwr_held_since_us_ = t0;
-        } else if (power_menu_ && game_ != power_menu_ && !pending_ &&
-                   t0 - pwr_held_since_us_ >= int64_t(POWER_PEEK_S * 1e6f)) {
-            before_power_ = game_;
-            pending_ = power_menu_;
-        }
-        // Console-wide: BOOT (the small key by the USB port) goes back to the home menu.
+        // The console's between-frame logic: the power menu on a long hold of PWR, and
+        // BOOT (the small key by the USB port) back to the home menu.
+        stepPowerHold(t0);
         if ((input_state_.pressed & BTN_A) && home_ && game_ != home_) pending_ = home_;
-        if (pending_) {
-            Game *next = pending_;
-            pending_ = nullptr;
-            activate(*next);
-            input_state_ = InputState{};   // don't leak this frame's taps into the new app
-        }
+        switchPending();
 
         if (redraw_req_) {
             redraw_req_ = false;
             game_->redraw();
         }
+        enterUpdate(dt);
         game_->update(*this, dt);
+        leaveUpdate();
+        afterUpdate(t0);
         if (restart_requested_) {
             ESP_LOGI(TAG, "restart");
             quiesce();
@@ -452,8 +494,16 @@ void Engine::loop()
         if (pending_) continue;   // app asked to switch; skip drawing a stale frame
         const int64_t t1 = esp_timer_get_time();
         game_->draw(*this, gfx_);
+        // A game that streamed its frame owns the screen: what is dirty in the framebuffer
+        // is stale there (the black clear of app entry), not the game's picture. So an
+        // overlay over the stream is drawn after that is dropped, and its own marks - an
+        // opaque box, since nothing of the game is beneath them in the framebuffer - go
+        // out on top of the stream.
+        const bool streamed = presenter_.streamedThisFrame();
+        if (streamed) gfx_.clearDirty();
+        drawOverlays(gfx_, dt);
         const int64_t t2 = esp_timer_get_time();
-        presenter_.present(gfx_);
+        presenter_.present(gfx_, streamed);
         const int64_t t3 = esp_timer_get_time();
 
         stats_.update_us = uint32_t(t1 - t0);

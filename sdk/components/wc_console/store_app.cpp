@@ -14,6 +14,7 @@
 #include "nvs.h"
 #include "storage/storage.h"
 #include "tat/tat_api.h"
+#include "tat/tat_host.h"
 
 namespace console {
 
@@ -234,6 +235,7 @@ void StoreApp::update(Engine &e, float dt)
             store_index_fetch();
             go(St::Fetch);
             break;
+        case WifiSetup::Result::Saved:     // kept without joining: no network to fetch over
         case WifiSetup::Result::Cancelled: exit(e); break;
         default: break;
         }
@@ -367,6 +369,9 @@ void StoreApp::eraseInstalled(const StoreEntry &e)
     char path[96];
     snprintf(path, sizeof(path), "%s/%s.tat", loader_games_dir(), e.id);
     remove(path);
+    // The blob saves go with the package they belong to; the int saves stay in the NVS
+    // and a reinstalled game finds them.
+    tat::erase_blob_saves(e.id);
     storage_changed();
     refreshInstalled();
     list_.invalidate();

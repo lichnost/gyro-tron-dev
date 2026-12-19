@@ -81,7 +81,10 @@ struct InputState {
     Touch touch;
     Tilt tilt;
     uint32_t touch_hz = 0;   // measured touch sample rate while finger is down
-    uint32_t imu_ok = 0, imu_err = 0;   // cumulative IMU read results
+    // Cumulative IMU read results: good, failed on the bus, and a sample that repeated
+    // the previous one exactly (a stuck sensor answers with its old registers).
+    uint32_t imu_ok = 0, imu_err = 0, imu_stale = 0;
+    uint32_t touch_miss = 0;   // cumulative failed touch reads
 };
 
 class Input {

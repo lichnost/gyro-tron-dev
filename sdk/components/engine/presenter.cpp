@@ -32,8 +32,38 @@ int s_pool_size = 0;
 #define FREE_Q (static_cast<QueueHandle_t>(free_q_))
 #define WORK_Q (static_cast<QueueHandle_t>(work_q_))
 
+namespace {
+// FNV-1a over 32-bit words. A 64-bit sum over a few hundred pixels: a false
+// "unchanged" would leave a stale row on the panel until it changed again, so
+// the hash has to be wide enough that pixel data never meets by accident.
+uint64_t rowHash(const Color *px, int w)
+{
+    uint64_t h = 1469598103934665603ULL;
+    const uint32_t *p = reinterpret_cast<const uint32_t *>(px);
+    for (int i = 0; i < w / 2; i++) {
+        h ^= p[i];
+        h *= 1099511628211ULL;
+    }
+    if (w & 1) {
+        h ^= px[w - 1];
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+}  // namespace
+
+void Presenter::invalidate()
+{
+    // Hash 0 with span 0 is never produced by rowHash() over a real row, so
+    // every row compares as changed until it has been sent once.
+    for (int y = 0; y < Gfx::H; y++) shadow_[y] = {0, 0, 0, 0};
+}
+
 bool Presenter::init(int pool_buffers, int buffer_rows)
 {
+    shadow_ = static_cast<Shadow *>(heap_caps_malloc(Gfx::H * sizeof(Shadow), MALLOC_CAP_SPIRAM));
+    if (!shadow_) return false;
+    invalidate();
     buf_pixels_ = Gfx::W * buffer_rows;
     // At most one frame may wait for the wire. present() blocks here until the
     // previous frame starts transmitting, so the game always renders from fresh
@@ -78,38 +108,71 @@ void Presenter::emitRect(Gfx &gfx, int x0, int x1, int y0, int y1, bool &first)
         const int rows = std::min(max_rows, y1 - y);
         Item *it;
         xQueueReceive(FREE_Q, &it, portMAX_DELAY);   // backpressure when the wire is busy
-        Color *dst = it->px;
-        for (int r = 0; r < rows; r++, dst += w)
+        // The diff rides on the copy, from internal RAM: a second pass over the
+        // PSRAM framebuffer would cost as much as the copy itself.
+        int a = rows, b = -1;   // first and last changed row of the chunk
+        for (int r = 0; r < rows; r++) {
+            Color *dst = it->px + r * w;
             std::memcpy(dst, fb + (y + r) * Gfx::W + x0, w * sizeof(Color));
+            Shadow &sh = shadow_[y + r];
+            const uint64_t h = rowHash(dst, w);
+            // A row is unchanged only if the same span of it was the last thing
+            // sent there and the bytes are identical. Any other span counts as
+            // changed: the panel may hold a mix of older writes on that row.
+            if (sh.hash == h && sh.x0 == x0 && sh.x1 == x1) continue;
+            sh = {h, int16_t(x0), int16_t(x1), 0};
+            if (r < a) a = r;
+            b = r;
+        }
+        stats_.last_bytes += w * rows * 2;
+        if (b < 0) {
+            stats_.saved_bytes += w * rows * 2;
+            xQueueSend(FREE_Q, &it, 0);
+            y += rows;
+            continue;
+        }
+        // Send from the first changed row to the last; the rows between them go
+        // along even where they did not change - one transfer beats many. The
+        // panel wants even windows in both axes, and the chunk grid keeps that
+        // free: chunk tops are even, so a first changed row on an odd line takes
+        // the row above with it, and a last changed row with an odd line under it
+        // takes that one.
+        if (a & 1) a--;
+        if (!(b & 1) && b + 1 < rows) b++;
+        if (a > 0) std::memmove(it->px, it->px + a * w, size_t(b - a + 1) * w * sizeof(Color));
         it->x = int16_t(x0);
-        it->y = int16_t(y);
+        it->y = int16_t(y + a);
         it->w = int16_t(w);
-        it->h = int16_t(rows);
+        it->h = int16_t(b - a + 1);
         it->flags = first ? FRAME_START : 0;
         first = false;
         xQueueSend(WORK_Q, &it, portMAX_DELAY);
-        stats_.last_bytes += w * rows * 2;
         y += rows;
     }
 }
 
-void Presenter::present(Gfx &gfx)
+void Presenter::present(Gfx &gfx, bool overlay)
 {
     const int64_t t0 = esp_timer_get_time();
     bool first = true;
+    if (!shadow_fresh_) invalidate();   // a transfer failed since the last frame
+    stats_.saved_bytes = 0;
 
     // A game that streamed a whole frame with presentBands() owns the screen this frame.
     // Anything still dirty in the framebuffer (the black clear on app entry) would land
-    // on top of it, and a game that only redraws on change would stay black.
-    if (streamed_) gfx.clearDirty();
+    // on top of it, and a game that only redraws on change would stay black. A console
+    // overlay is the one thing that goes on top of a stream: it is drawn after it, and
+    // the engine has dropped the stale marks before drawing it.
+    const bool streamed = streamed_;
+    streamed_ = false;
+    if (streamed && !overlay) gfx.clearDirty();
 
     bool any = false;
     for (int b = 0; b < Gfx::BANDS && !any; b++) any = gfx.band(b).x0 < gfx.band(b).x1;
     if (!any) {
         // A game that streamed its frame with presentBands() has already sent pixels;
         // keep its byte count so the engine doesn't think the screen was idle.
-        if (streamed_) streamed_ = false;
-        else stats_.last_bytes = 0;
+        if (!streamed) stats_.last_bytes = 0;
         stats_.last_copy_us = 0;
         return;
     }
@@ -172,8 +235,14 @@ void Presenter::presentBands(const BandFill &fill)
     // The wire is the bottleneck for a full-screen frame, so send as few bytes as
     // possible: each band is only as wide as the round panel is at that height.
     // (Measured: addressing each band costs far less than the corner pixels it saves.)
-    const int rows_max = std::max(2, (buf_pixels_ / Gfx::W) & ~1);
+    // An even step keeps every chunk top and bottom on even rows, which the diff's
+    // trimming relies on (see emitRect).
+    const int rows_max = std::max(2, (buf_pixels_ / Gfx::W) & ~2);
     bool first = true;
+    // Streaming continues the panel's write cursor, so it only works while every
+    // chunk since the top of the frame went out whole; the first skipped or trimmed
+    // chunk ends it and the rest of the frame is addressed one rectangle at a time.
+    bool streaming = true;
     for (int y = 0; y < Gfx::H; y += rows_max) {
         const int rows = std::min(rows_max, Gfx::H - y);
         int x0 = Gfx::W, x1 = 0;
@@ -193,17 +262,44 @@ void Presenter::presentBands(const BandFill &fill)
             for (int r = 0; r < rows; r++)
                 std::memcpy(fb + (y + r) * Gfx::W + x0, it->px + r * (x1 - x0), (x1 - x0) * sizeof(Color));
         }
+        // Same diff as emitRect, on the bytes just generated: a frame that repainted
+        // everything but moved one sprite sends the rows the sprite crossed.
+        int a = rows, b = -1;
+        const int w = x1 - x0;
+        for (int r = 0; r < rows; r++) {
+            Shadow &sh = shadow_[y + r];
+            const uint64_t h = rowHash(it->px + r * w, w);
+            if (sh.hash == h && sh.x0 == x0 && sh.x1 == x1) continue;
+            sh = {h, int16_t(x0), int16_t(x1), 0};
+            if (r < a) a = r;
+            b = r;
+        }
+        if (b < 0) {
+            stats_.saved_bytes += w * rows * 2;
+            xQueueSend(FREE_Q, &it, 0);
+            streaming = false;
+            continue;
+        }
+        if (a & 1) a--;
+        if (!(b & 1) && b + 1 < rows) b++;
+        if (a > 0) streaming = false;
+        if (b + 1 < rows) streaming = false;
+        if (a > 0) std::memmove(it->px, it->px + a * w, size_t(b - a + 1) * w * sizeof(Color));
         it->x = int16_t(x0);
-        it->y = int16_t(y);
-        it->w = int16_t(x1 - x0);
-        it->h = int16_t(rows);
-        it->flags = uint8_t(FULL_FRAME | (first ? FRAME_START : 0));
+        it->y = int16_t(y + a);
+        it->w = int16_t(w);
+        it->h = int16_t(b - a + 1);
+        it->flags = uint8_t((streaming ? STREAM | FULL_FRAME : 0) | (first ? FRAME_START : 0));
         first = false;
         xQueueSend(WORK_Q, &it, portMAX_DELAY);
-        stats_.last_bytes += (x1 - x0) * rows * 2;
+        stats_.last_bytes += it->w * it->h * 2;
     }
-    Item *end = kFrameEnd;
-    xQueueSend(WORK_Q, &end, portMAX_DELAY);
+    if (first) {
+        xSemaphoreGive(static_cast<SemaphoreHandle_t>(idle_sem_));
+    } else {
+        Item *end = kFrameEnd;
+        xQueueSend(WORK_Q, &end, portMAX_DELAY);
+    }
     streamed_ = true;
     stats_.last_copy_us = uint32_t(esp_timer_get_time() - t0) - stats_.last_wait_us;
 }
@@ -267,9 +363,14 @@ void Presenter::taskLoop()
         else err = display_write(it->x, it->y, it->w, it->h, it->px);
         if (err != ESP_OK)
             // The panel missed a transfer - a flake or the beginning of a wedge. Visible in
-            // the monitor and /log, and the count below shows whether it is chronic.
+            // the monitor and /log, and the count below shows whether it is chronic. The
+            // rows of that band are not on the panel, so forget what the shadow says was
+            // sent: everything still drawn is sent again on the next present().
+        {
             ESP_LOGE(TAG, "display transfer failed: %s (band %d,%d %dx%d, frame #%u)", esp_err_to_name(err),
                      it->x, it->y, it->w, it->h, unsigned(stats_.frames));
+            shadow_fresh_ = false;
+        }
         xQueueSend(FREE_Q, &it, portMAX_DELAY);
     }
 }

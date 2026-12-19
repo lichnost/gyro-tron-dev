@@ -14,13 +14,20 @@ int PauseMenu::update(wc::Engine &e, const wc::Gestures &ges, const wc::InputSta
     }
     if (!ges.tap) return None;
 
-    if (buttonRect(0, 2).hit(ges.x, ges.y)) {
+    if (buttonRect(0, 3).hit(ges.x, ges.y)) {
         close();
         return Closed;
     }
-    if (buttonRect(1, 2).hit(ges.x, ges.y)) {
+    if (buttonRect(1, 3).hit(ges.x, ges.y)) {
         close();
         e.goHome();
+        return Closed;
+    }
+    // The console's own button, next to the game's rows: the power menu, without the
+    // long hold PWR would need for it while a game runs.
+    if (buttonRect(2, 3).hit(ges.x, ges.y)) {
+        close();
+        e.openPowerMenu();
         return Closed;
     }
     for (int i = 0; i < 4; i++) {
@@ -38,8 +45,9 @@ void PauseMenu::draw(wc::Gfx &g, const Row *rows, int count, const char *title)
     menuBackground(g);
     ui::title(g, title);
     for (int i = 0; i < count && i < 4; i++) row(g, i, rows[i].label, rows[i].value, rows[i].color);
-    button(g, buttonRect(0, 2), "RESUME");
-    outlineButton(g, buttonRect(1, 2), "HOME");
+    button(g, buttonRect(0, 3), "RESUME");
+    outlineButton(g, buttonRect(1, 3), "HOME");
+    outlineButton(g, buttonRect(2, 3), "POWER", VALUE);
 }
 
 PauseMenu::Row PauseMenu::soundRow() const

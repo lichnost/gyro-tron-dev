@@ -8,10 +8,6 @@
 
 #include "esp_err.h"
 
-#ifndef ESP_ERR_NVS_NOT_FOUND
-#define ESP_ERR_NVS_NOT_FOUND 0x1102
-#endif
-
 typedef uint32_t nvs_handle_t;
 typedef enum { NVS_READONLY, NVS_READWRITE } nvs_open_mode_t;
 

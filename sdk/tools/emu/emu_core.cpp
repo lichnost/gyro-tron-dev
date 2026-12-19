@@ -65,6 +65,8 @@
 #endif
 #ifdef EMU_SCREEN_UPDATE
 #include "console/update_app.h"
+#else
+#include "console/power_menu.h"   // games get the same hold-to-power-menu as on the watch
 #endif
 #ifdef EMU_SCREEN_CAL
 #include "console/calibrate_app.h"
@@ -145,17 +147,42 @@ EMU_API int emu_log_take(char *dst, int cap)
 
 // ------------------------------------------------------------------ sound
 //
-// Tones are a line in the log. A PCM stream piles up in a vector for the driver to take
-// (emu_audio_take) and write to a WAV - and to play live when it can. Nothing here drains
-// in real time, so the emulator keeps every sample the game generated instead of mirroring
-// the hardware ring's backpressure: a scripted run runs faster than the mixer would drain,
-// and keeping only what fitted would leave a WAV holding the last tenth of a second.
+// Tones are a line in the log and, rendered, samples in the same pile a PCM stream fills
+// (emu_audio_take) - so a WAV and any --record film carry the tones too. The render is the
+// watch mixer's own recipe: same waves, attack/decay envelope, f0->f1 sweep and master
+// gain, at the mixer's rate, so what a recording sounds like is what the watch would.
+// Nothing here drains in real time, so the emulator keeps every sample the game generated
+// instead of mirroring the hardware ring's backpressure: a scripted run runs faster than
+// the mixer would drain, and keeping only what fitted would leave a WAV holding the last
+// tenth of a second.
 
 namespace wc::audio {
 static int s_volume = 2;
 static int s_tones = 0;
 static std::vector<int16_t> s_stream;
 static int s_stream_rate = 0;
+constexpr int kMixerRate = 22050;
+constexpr float kLevelGain[LEVELS] = {0.0f, 0.25f, 0.55f, 1.0f};
+float waveSample(Wave w, float phase, uint32_t &noise)
+{
+    switch (w) {
+    case Wave::Square: return phase < 0.5f ? 1.0f : -1.0f;
+    case Wave::Triangle: return 4.0f * std::fabs(phase - 0.5f) - 1.0f;
+    case Wave::Noise:
+    default:
+        noise = noise * 1664525u + 1013904223u;
+        return float(int32_t(noise >> 16) & 0xFFFF) / 32768.0f - 1.0f;
+    }
+}
+// Sample n of the pile is game time n / kMixerRate: everything appended is first padded
+// with silence up to the emulated clock, so a WAV - and the sound track of a --record
+// film - lines up with the video's frames and the moments a script tapped. The video's
+// frame 0 is also the clock's start (1 s), so the two timelines share an origin.
+static void stream_pad_to_now()
+{
+    const int64_t want = s_now_us * kMixerRate / 1000000;
+    if ((int64_t)s_stream.size() < want) s_stream.insert(s_stream.end(), size_t(want - s_stream.size()), 0);
+}
 bool init() { return true; }
 void play(const Tone &t)
 {
@@ -164,6 +191,25 @@ void play(const Tone &t)
     static const char *const W[] = {"square", "triangle", "noise"};
     emu_log_line('I', "audio", "%s %.0f->%.0f Hz, %u ms, vol %.2f, after %u ms", W[int(t.wave) % 3], t.f0, t.f1, t.ms,
                  t.volume, t.delay_ms);
+    // Deterministic noise seed: a scripted run must give the same WAV every time.
+    static uint32_t noise = 0x12345678u;
+    const float master = kLevelGain[s_volume] * 0.8f;
+    const float f0 = t.f0, f1 = t.f1 > 0 ? t.f1 : t.f0;
+    stream_pad_to_now();
+    for (int i = 0, n = t.delay_ms * kMixerRate / 1000; i < n; i++) s_stream.push_back(0);
+    float phase = 0;
+    const int total = std::max(1, int(t.ms) * kMixerRate / 1000);
+    for (int i = 0; i < total; i++) {
+        const float t01 = float(i) / float(total);
+        const float env = t01 < 0.02f ? t01 / 0.02f : (1.0f - t01) * (1.0f - t01);
+        float s = waveSample(t.wave, phase, noise) * env * t.volume;
+        phase += (f0 + (f1 - f0) * t01) / kMixerRate;
+        if (phase >= 1.0f) phase -= 1.0f;
+        s *= master;
+        if (s > 1.0f) s = 1.0f;
+        if (s < -1.0f) s = -1.0f;
+        s_stream.push_back(int16_t(s * 26000));
+    }
 }
 void play(const Tone *tones, int count)
 {
@@ -180,6 +226,7 @@ int streamStart(int rate)
 int streamWrite(const int16_t *samples, int count)
 {
     if (s_stream_rate == 0 || count <= 0) return 0;
+    stream_pad_to_now();   // the stream is placed where the game pushed it in game time
     s_stream.insert(s_stream.end(), samples, samples + count);
     return count;
 }
@@ -425,8 +472,24 @@ const char *net_device_key(void) { return "0123456789abcdef"; }
 esp_err_t ota_server_start(void) { return ESP_OK; }
 void ota_get_status(ota_status_t *out) { out->state = OTA_IDLE; }
 bool net_join_saved(uint32_t) { return true; }
-bool net_join(const char *, const char *, uint32_t) { return true; }
-int net_scan(net_ap_t *, int) { return 0; }
+// The Wi-Fi setup can be walked through from here: the scan shows two networks, and
+// joining the second one always fails on the password, so the keyboard, its preview
+// and the "couldn't join" screen can be scripted.
+bool net_join(const char *ssid, const char *, uint32_t) { return strcmp(ssid, "NEIGHBOUR") != 0; }
+net_join_fail_t net_join_failed_how(void) { return NET_JOIN_WRONG_PASSWORD; }
+bool net_save_network(const char *ssid, const char *)
+{
+    emu_log_line('I', "net", "EMU: '%s' saved without joining it", ssid);
+    return true;
+}
+bool store_fetch_active(void) { return false; }
+bool net_transfer_active(void) { return false; }
+int net_scan(net_ap_t *out, int max)
+{
+    if (max > 0) { snprintf(out[0].ssid, sizeof(out[0].ssid), "EMU-NET"); out[0].rssi = -40; out[0].secure = true; }
+    if (max > 1) { snprintf(out[1].ssid, sizeof(out[1].ssid), "NEIGHBOUR"); out[1].rssi = -65; out[1].secure = true; }
+    return max > 1 ? 2 : 1;
+}
 bool net_enabled(void) { return true; }
 void net_set_enabled(bool) {}
 
@@ -563,6 +626,16 @@ bool net_saved_ssid(char *out, size_t len) { snprintf(out, len, "EMU-NET"); retu
 const char *net_ip(void) { return "192.168.1.42"; }
 bool net_join_saved(uint32_t) { return true; }
 bool net_join(const char *, const char *, uint32_t) { return true; }
+// wifi_setup.cpp's radio-busy gate and its failed-join path reach these from the
+// store screen too (a scan there refuses while a download runs).
+net_join_fail_t net_join_failed_how(void) { return NET_JOIN_WRONG_PASSWORD; }
+bool net_save_network(const char *ssid, const char *)
+{
+    emu_log_line('I', "net", "EMU: '%s' saved without joining it", ssid);
+    return true;
+}
+bool net_transfer_active(void) { return false; }
+bool ota_pull_active(void) { return false; }
 int net_scan(net_ap_t *out, int max)
 {
     // Two networks, so the setup screen has something to show if a script opens it.
@@ -845,12 +918,12 @@ esp_err_t nvs_erase_key(nvs_handle_t h, const char *key)
             s_nvs.erase(s_nvs.begin() + (long)i);
             return ESP_OK;
         }
-    return ESP_ERR_NOT_FOUND;
+    return ESP_ERR_NVS_NOT_FOUND;
 }
 static esp_err_t nvs_get(nvs_handle_t h, const char *key, int kind, int32_t *v)
 {
     NvsEntry *e = nvs_find(h, key);
-    if (!e) return ESP_ERR_NOT_FOUND;
+    if (!e) return ESP_ERR_NVS_NOT_FOUND;
     if (e->kind != kind) return ESP_ERR_NVS_TYPE_MISMATCH;
     *v = e->value;
     return ESP_OK;
@@ -928,8 +1001,98 @@ esp_err_t nvs_set_blob(nvs_handle_t h, const char *key, const void *data, size_t
 // it does to the real panel; a menu draws into the framebuffer and that is copied instead.
 static wc::Color s_frame[wc::Gfx::W * wc::Gfx::H];
 static bool s_streamed = false;
+static wc::Engine s_engine;
+#ifdef EMU_SCREEN
+static wc::Game *s_game;
+#else
+static tat::HostedGame *s_game;
+#endif
 
 namespace wc {
+
+// The one door into the engine that engine.h leaves open for this.
+// Set by the frame step: an overlay (or the low-battery line) was drawn over the app this frame.
+static bool s_overlays_shown;
+
+struct EngineEmulator {
+    static InputState &input(Engine &e) { return e.input_state_; }
+    static void snapshot_input(Engine &e, InputState &out) { e.input_.snapshot(out); }
+    static bool wants_home(Engine &e) { return e.pending_ != nullptr; }
+    static bool input_gated(Engine &e, InputState &in, int64_t now) { return e.inputGated(in, now); }
+    static void set_home(Engine &e, Game &home)
+    {
+        e.home_ = &home;
+        e.pending_ = nullptr;
+    }
+    // The watch's engine knows the running app through activate(); the emulator drives
+    // its games directly, and the hold logic reads the app for its hold time - so game_
+    // has to show it anyway. begun_: the caller's own begin/enter already ran.
+    static void set_running(Engine &e, Game &g)
+    {
+        e.game_ = &g;
+        g.begun_ = true;
+    }
+    static Game *active(Engine &e) { return e.game_; }
+    static bool take_redraw(Engine &e)
+    {
+        if (!e.redraw_req_) return false;
+        e.redraw_req_ = false;
+        return true;
+    }
+    static bool clock_held(Engine &e) { return e.clock_held_; }
+    // The app's update() with the frame an overlay leaves it, then what follows it.
+    // Said once per press while an overlay holds the clock, for scripts that check the
+    // contract (wait_log overlay): what the game is handed for that frame.
+    static void update(Engine &e, Game &app, float dt, bool pressed_now)
+    {
+        float game_dt = dt;
+        e.enterUpdate(game_dt);
+        if (pressed_now && clock_held(e))
+            emu_log_line('I', "emu", "overlay up: the finger is down, the game gets dt %.3f and touch %d", game_dt,
+                         int(e.input_state_.touch.down));
+        app.update(e, game_dt);
+        e.leaveUpdate();
+        e.afterUpdate(s_now_us);
+    }
+    static bool stream_dropped_stale(Engine &e)
+    {
+        const bool streamed = e.presenter_.streamedThisFrame();
+        if (streamed) e.gfx_.clearDirty();   // as the watch's loop does before an overlay
+        return streamed;
+    }
+    static void overlays(Engine &e, float dt) { e.drawOverlays(e.gfx_, dt); }
+    static bool overlays_shown(Engine &e) { return e.overlay_ != nullptr || e.low_battery_; }
+    static void present(Engine &e, bool streamed, bool overlays)
+    {
+        s_overlays_shown = overlays;
+        e.presenter_.present(e.gfx_, streamed);
+    }
+    // The console logic the watch's loop runs between input and update: the long hold of
+    // PWR, and the app switch it asks for. The switch here is Engine::activate minus the
+    // hardware it logs, which the emulator does not link (engine.cpp is not in the build).
+    // The power menu is switched to (the script carries on over it, as on the watch); any
+    // other destination stays pending, which the front end reads as "asked to go home".
+    static bool console_step(Engine &e, int64_t now)
+    {
+        e.stepPowerHold(now);
+        if (!e.pending_) return false;
+        Game *next = e.pending_;
+        if (next != e.power_menu_) return true;
+        e.pending_ = nullptr;
+        if (e.game_ && e.game_ != next) e.game_->leave(e);
+        e.game_ = next;
+        e.dropOverlay();   // as the watch's activate() does
+        e.gfx_.clear(colors::black);
+        if (!next->begun_) {
+            next->begun_ = true;
+            next->begin(e);
+        }
+        next->enter(e);
+        e.input_state_ = InputState{};
+        e.gateInput(now);   // the watch's activate() does the same
+        return false;
+    }
+};
 
 bool Presenter::init(int, int) { return true; }
 
@@ -958,14 +1121,40 @@ void Presenter::presentBands(const BandFill &fill)
 // A game that has nothing new to show simply does not present, and the panel goes on showing
 // what it had - so the framebuffer is only copied when it is the thing being looked at,
 // which for a game is when its pause menu is open.
-void Presenter::present(Gfx &gfx)
+// The console's own screens (pause, power) draw straight into the framebuffer, while a
+// game draws through its canvas - so the framebuffer may only be copied whole when the
+// active app is not the game (or its pause menu is open over it); otherwise the copy
+// would just undo what the game put on the panel.
+static bool looked_at()
 {
 #ifdef EMU_SCREEN
-    const bool looked_at = true;   // a console screen draws nowhere else
+    return true;   // a console screen draws nowhere else
 #else
-    const bool looked_at = tat::api()->menu_is_open();
+    return tat::api()->menu_is_open() || (wc::Game *)s_game != EngineEmulator::active(s_engine);
 #endif
-    if (!streamed_ && looked_at) std::memcpy(s_frame, gfx.pixels(), sizeof(s_frame));
+}
+
+void Presenter::present(Gfx &gfx, bool overlay)
+{
+    // An overlay over a game: the game's picture is on the panel (or nowhere, when it has
+    // not presented since the overlay came up), not under the overlay in the framebuffer -
+    // so only the overlay's own marks are copied over it, which is what the watch sends.
+    // A streamed frame has had its stale marks dropped by the caller, as on the watch.
+    if (s_overlays_shown && (overlay || !looked_at())) {
+        for (int b = 0; b < Gfx::BANDS; b++) {
+            int vx0, vx1;
+            Gfx::visibleSpan(b, vx0, vx1);
+            const int x0 = std::max<int>(gfx.band(b).x0, vx0), x1 = std::min<int>(gfx.band(b).x1, vx1);
+            const int by0 = b * Gfx::BAND_H, by1 = std::min(Gfx::H, by0 + Gfx::BAND_H);
+            if (x0 >= x1) continue;
+            for (int y = by0; y < by1; y++)
+                std::memcpy(s_frame + y * Gfx::W + x0, gfx.pixels() + y * Gfx::W + x0, size_t(x1 - x0) * sizeof(Color));
+        }
+        gfx.clearDirty();
+        streamed_ = false;
+        return;
+    }
+    if (!streamed_ && looked_at()) std::memcpy(s_frame, gfx.pixels(), sizeof(s_frame));
     streamed_ = false;
 }
 
@@ -990,19 +1179,6 @@ void Input::snapshot(InputState &out) { cal::applyPipeline(s_cal, s_raw, out.til
 
 }  // namespace wc
 
-// The one door into the engine that engine.h leaves open for this.
-namespace wc {
-struct EngineEmulator {
-    static InputState &input(Engine &e) { return e.input_state_; }
-    static void snapshot_input(Engine &e, InputState &out) { e.input_.snapshot(out); }
-    static bool wants_home(Engine &e) { return e.pending_ != nullptr; }
-    static void set_home(Engine &e, Game &home)
-    {
-        e.home_ = &home;
-        e.pending_ = nullptr;
-    }
-};
-}  // namespace wc
 using wc::EngineEmulator;
 
 // ------------------------------------------------------------------ what the front end calls
@@ -1029,13 +1205,7 @@ struct BootScreen : wc::Game {
 };
 #endif
 
-static wc::Engine s_engine;
 static HomeMarker s_home;
-#ifdef EMU_SCREEN
-static wc::Game *s_game;
-#else
-static tat::HostedGame *s_game;
-#endif
 static std::vector<std::vector<unsigned char>> s_asset_bytes;
 static std::vector<std::string> s_asset_names;
 
@@ -1067,6 +1237,13 @@ EMU_API void emu_add_asset(const char *name, const unsigned char *data, int len)
 EMU_API void emu_options(const char *save_path, unsigned seed, int quiet)
 {
     s_nvs_path = save_path ? save_path : "";
+    // Blob saves land under the emulator's own tree rather than the watch's /data.
+    if (save_path && save_path[0]) {
+        std::string root = save_path;
+        const size_t slash = root.find_last_of("/\\");
+        root = slash == std::string::npos ? "." : root.substr(0, slash);
+        tat::set_blob_saves_root((root + "/Saves").c_str());
+    }
     if (seed) s_rng = seed;
     s_quiet = quiet != 0;
 }
@@ -1097,6 +1274,7 @@ EMU_API int emu_begin(void)
 #ifdef EMU_SCREEN_HOLD
     EngineEmulator::input(s_engine).held = wc::BTN_B;   // as the engine shows it: PWR still down
 #endif
+    EngineEmulator::set_running(s_engine, *s_game);
     s_game->begin(s_engine);
     s_game->enter(s_engine);
     return 1;
@@ -1110,7 +1288,10 @@ EMU_API int emu_begin(void)
                      (int)s_asset_names.size());
     if (!s_engine.gfx().init()) return 0;
     EngineEmulator::set_home(s_engine, s_home);
+    static console::PowerMenu s_power;   // the same hold of PWR reaches it here as on the watch
+    s_engine.setPowerMenu(s_power);
     s_game = new tat::HostedGame(tat_game);
+    EngineEmulator::set_running(s_engine, *s_game);
     s_game->begin(s_engine);
     s_game->enter(s_engine);
     return 1;
@@ -1137,6 +1318,29 @@ EMU_API void emu_input(int touch_down, int x, int y, unsigned held, float ax, fl
     wc::s_raw = {ax, ay, az, gx, gy, gz, rx, ry, rz, rdt};   // what the input task would have stored
 }
 
+// A stand-in for a console overlay, for scripts (`overlay 1`): a strip over the game with
+// the game's clock held, down on the finger's release the way a notice is dismissed. It is
+// what checks the overlay contract without a console screen that has one of its own.
+static struct : wc::Overlay {
+    bool draw(wc::Gfx &g, const wc::InputState &in, float) override
+    {
+        g.fillRect(0, 200, wc::Gfx::W, 60, wc::colors::red);
+        g.textCentered(wc::Gfx::CX, 230, "OVERLAY", wc::colors::white, 3, true);
+        return !in.touch.released;
+    }
+} s_test_overlay;
+
+EMU_API void emu_overlay(int on)
+{
+    if (on) {
+        s_engine.showOverlay(s_test_overlay);
+        s_engine.holdGameClock(true);
+        emu_log_line('I', "emu", "overlay up");
+    } else {
+        s_engine.closeOverlay();
+    }
+}
+
 // One frame: what the engine's loop does, without the engine's loop. Returns 1 if the game
 // asked to go home.
 EMU_API int emu_step(float dt)
@@ -1160,6 +1364,7 @@ EMU_API int emu_step(float dt)
         if ((in.held & bit) && s_now_us - s_btn_down_us[b] >= 600000 && s_now_us - s_btn_down_us[b] - (int64_t)(dt * 1e6f) < 600000)
             in.long_press |= bit;
     }
+    const bool pressed_now = s_in.down && !s_prev.down;
     in.tilt.ax = s_in.ax;
     in.tilt.ay = s_in.ay;
     in.tilt.az = s_in.az;
@@ -1167,15 +1372,24 @@ EMU_API int emu_step(float dt)
     in.tilt.gy = s_in.gy;
     in.tilt.gz = s_in.gz;
     EngineEmulator::snapshot_input(s_engine, in);   // the same map + correction the watch's task applies
+    if (EngineEmulator::console_step(s_engine, s_now_us)) return 1;
+    EngineEmulator::input_gated(s_engine, in, s_now_us);
 #ifdef EMU_SCREEN_CAL
     wc::cal::autocal().feed(wc::s_raw);   // the stand-in for the input task's refresher feed
 #endif
     s_prev = s_in;
 
+    // Rows the panel missed would be asked for on the watch; here only an overlay's exit asks.
+    wc::Game &e_update = *EngineEmulator::active(s_engine);
+    if (EngineEmulator::take_redraw(s_engine)) e_update.redraw();
     s_streamed = false;
-    s_game->update(s_engine, dt);
-    s_game->draw(s_engine, s_engine.gfx());
-    s_engine.presenter().present(s_engine.gfx());
+    // The engine's active app, not s_game: console_step may have switched to the power
+    // menu, and the watch would be drawing that from here on.
+    EngineEmulator::update(s_engine, e_update, dt, pressed_now);
+    e_update.draw(s_engine, s_engine.gfx());
+    const bool streamed = EngineEmulator::stream_dropped_stale(s_engine);
+    EngineEmulator::overlays(s_engine, dt);
+    EngineEmulator::present(s_engine, streamed, EngineEmulator::overlays_shown(s_engine));
     return EngineEmulator::wants_home(s_engine) ? 1 : 0;
 }
 

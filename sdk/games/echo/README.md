@@ -2,7 +2,9 @@
 
 Watch the pads light up, then touch them in the same order. One more each round,
 for as long as you can remember. The one game here that does not use tilt - and the
-reference for writing your own game (`echo.c` is a whole game in ~530 lines).
+reference for writing your own game (`echo.c` is a whole game in ~530 lines). Its
+[brief](docs/BRIEF.md) - product contract, pages, save layout, tuning knobs, test
+hooks - follows [the per-game brief standard](../../docs/reference/GAME_BRIEF.md).
 
 ## Controls
 

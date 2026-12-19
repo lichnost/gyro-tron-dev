@@ -5,8 +5,9 @@
 // screen alone tells nothing about which of sleep, shutdown or auto-poweroff is running.
 //
 // The hold is long on purpose - PWR is a game's button too - and so it is not silent: the
-// engine shows this screen half way through (Engine::POWER_PEEK_S), with a ring that fills
-// for the rest of it. Letting go early goes back to whatever was running.
+// engine shows this screen half way through the active app's hold (powerPeekS()), with a
+// ring that fills for the rest of it. Letting go early goes back to whatever was running;
+// the pause menu's POWER row opens this same menu without any hold at all.
 #pragma once
 
 #include "console/ui.h"

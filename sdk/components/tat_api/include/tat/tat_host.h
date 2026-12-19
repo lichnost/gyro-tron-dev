@@ -8,6 +8,14 @@
 
 namespace tat {
 
+// How long a game holds PWR before the console's power menu comes up: the peek at which
+// the menu screen appears, and the hold at which its choices light. Games keep the button
+// for play - an automatic weapon's trigger is a hold - so these are well past the console
+// apps' 3 s, and well before the power chip, which cuts the power after its own 10 s hold
+// whatever the firmware does (pmu.c).
+constexpr float POWER_PEEK_S = 7.0f, POWER_HOLD_S = 8.5f;
+
+
 // Fills in the api table a game is handed. Safe to call more than once.
 const tat_api_t *api();
 
@@ -22,6 +30,15 @@ void api_set_evict_hook(void (*fn)(void));
 // them is with every discretionary cache already out of the way - not after a first ask
 // discovered the memory was holding a screenshot and sixteen carousel icons.
 void api_release_for_game(void);
+
+// Removes every blob save a game id has under storage (`/data/Saves/<id>`): what an
+// uninstall that takes the saves with it calls, next to removing the package. False when
+// something is still there.
+bool erase_blob_saves(const char *id);
+
+// Where blob saves live, under the storage root. The emulator points this at its own
+// folder; the default is the watch's.
+void set_blob_saves_root(const char *root);
 
 class HostedGame : public wc::Game {
 public:
@@ -39,10 +56,16 @@ public:
     void draw(wc::Engine &e, wc::Gfx &g) override;
     void redraw() override;
     bool keepAwake() const override;
+    float powerPeekS() const override { return POWER_PEEK_S; }
+    float powerHoldS() const override { return POWER_HOLD_S; }
     size_t saveState(void *buf, size_t max) const override;
     bool loadState(const void *buf, size_t len) override;
 
     const tat_game_t &desc() const { return g_; }
+
+    // The package's version, for the blob saves' rule that a newer build's file is never
+    // touched. 0 (the default) means it is not known and the rule is not applied.
+    void setPackageVersion(uint16_t version) { package_version_ = version; }
 
 private:
     HostedGame(const HostedGame &) = delete;
@@ -55,6 +78,7 @@ private:
     // only copies the pointer to the string, and the string is still the game's.
     tat_game_t g_;
     char id_[16];
+    uint16_t package_version_ = 0;
 };
 
 }  // namespace tat

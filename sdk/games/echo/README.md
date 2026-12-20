@@ -1,5 +1,7 @@
 # ECHO
 
+![Echo's four screens: the ready pad, a pattern mid-play, your go, the losing banner](docs/preview.png)
+
 Watch the pads light up, then touch them in the same order. One more each round,
 for as long as you can remember. The one game here that does not use tilt - and the
 reference for writing your own game (`echo.c` is a whole game in ~530 lines). Its

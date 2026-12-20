@@ -184,6 +184,15 @@ void ota_get_status(ota_status_t *out);
 // the watch's root store would have to believe.
 #define TAT_OTA_BASE_URL "http://gyro-tron.sctntapi.com"   // serves /firmware/version.json (see backend/)
 
+// The internal RAM the next update's fetch needs, at its hungriest moment: a TLS
+// handshake (the check's certificate path) wants one contiguous block of roughly this
+// size next to everything the radio and the running app hold. A firmware that boots
+// short of it can download nothing - and if it marks itself valid, it locks the watch
+// out of every update after it, permanently. main.cpp refuses to mark such a build
+// valid and lets the bootloader roll it back instead; the number only grows, never
+// shrinks, and moving it needs a measured-on-hardware argument.
+#define OTA_UPDATE_RAM_NEEDED (48 * 1024)
+
 typedef struct {
     char version[32];    // "0.9.10" - for the UI
     char build[17];      // 16 hex: the build's ELF-hash prefix, the id /status calls "sha"

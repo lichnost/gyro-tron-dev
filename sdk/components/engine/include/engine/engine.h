@@ -172,6 +172,11 @@ public:
     // game task, after the app's leave(): the console's chance to snapshot what was running
     // so a PWR press later can come back to it. Nothing is kept if it returns false.
     void setHibernateHook(std::function<bool()> hook) { hibernate_ = std::move(hook); }
+    // Raise-to-wake, asked once per sleep: when it answers true, the motion sensor
+    // stays on in its wake-on-motion mode and a raise re-lights the watch (a Settings
+    // row, default off - it spends the accelerometer's idle current all through the
+    // sleep, and that cost is measured before it ships on by default).
+    void setRaiseWakeHook(std::function<bool()> hook) { raise_wake_ = std::move(hook); }
     // The battery the engine acts on, 0..100 or -1 when the gauge cannot say.
     int batteryPercent() const { return battery_pct_; }
     // Warn (dim, and a line over whatever is on screen) at or below this, on battery only.
@@ -378,6 +383,7 @@ private:
     std::function<void()> before_sleep_, after_wake_;
     std::function<bool()> hibernate_;
     std::function<bool()> keep_awake_, busy_;
+    std::function<bool()> raise_wake_;
     uint32_t frame_ = 0;
 };
 

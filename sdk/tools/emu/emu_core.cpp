@@ -1134,6 +1134,51 @@ static bool looked_at()
 #endif
 }
 
+// ---- the incremental-equals-full audit --------------------------------------------
+// The watch's presenter pushes only the dirty bands' rows and skips rows whose bytes
+// are already on the panel. A game (or a console screen) that changed pixels it did
+// not mark dirty leaves them stale on the panel - the visible glitch - and that is
+// what a scripted run fails on. A frame whose dirty pixels are all already on the
+// panel pushes nothing on the watch either (the row hashes match), so it is counted
+// and reported, not failed: screens legitimately repaint their rows twice on entry.
+// The panel state here is exactly what the real presenter would have sent, so the
+// check runs from the outside, no game changes needed. Enabled by --diff-audit /
+// EMU_DIFF_AUDIT.
+static bool s_audit;
+static unsigned s_audit_violations;   // missed bands: the run fails on the first
+static unsigned s_audit_wasted;       // frames queued with nothing new to push
+static unsigned s_audit_frames;
+static char s_audit_msg[192];
+
+static void audit_fail(int y, int x, int dx0, int dx1)
+{
+    s_audit_violations++;
+    if (s_audit_violations == 1)
+        snprintf(s_audit_msg, sizeof(s_audit_msg),
+                 "changed outside the dirty bands: frame %u, row %d pixel x=%d, dirty span %d..%d",
+                 s_audit_frames, y, x, dx0, dx1);
+}
+
+static void audit_present(Gfx &gfx)
+{
+    s_audit_frames++;
+    bool anything_dirty = false, dirty_changed = false;
+    for (int y = 0; y < Gfx::H; y++) {
+        const Gfx::Band &d = gfx.band(y / Gfx::BAND_H);
+        int vx0, vx1;
+        Gfx::visibleSpan(y / Gfx::BAND_H, vx0, vx1);
+        const Color *fb = gfx.pixels() + y * Gfx::W, *panel = s_frame + y * Gfx::W;
+        const int dx0 = std::max<int>(d.x0, vx0), dx1 = std::min<int>(d.x1, vx1);
+        if (d.x0 < d.x1) anything_dirty = true;
+        for (int x = vx0; x < vx1; x++) {
+            if (fb[x] == panel[x]) continue;
+            if (x >= dx0 && x < dx1) dirty_changed = true;
+            else audit_fail(y, x, dx0, dx1);
+        }
+    }
+    if (anything_dirty && !dirty_changed) s_audit_wasted++;   // the diff presenter pushes zero bytes
+}
+
 void Presenter::present(Gfx &gfx, bool overlay)
 {
     // An overlay over a game: the game's picture is on the panel (or nowhere, when it has
@@ -1154,7 +1199,10 @@ void Presenter::present(Gfx &gfx, bool overlay)
         streamed_ = false;
         return;
     }
-    if (!streamed_ && looked_at()) std::memcpy(s_frame, gfx.pixels(), sizeof(s_frame));
+    if (!streamed_ && looked_at()) {
+        if (s_audit) audit_present(gfx);
+        std::memcpy(s_frame, gfx.pixels(), sizeof(s_frame));
+    }
     streamed_ = false;
 }
 
@@ -1427,6 +1475,54 @@ EMU_API int emu_state_save(unsigned char *buf, unsigned max)
 EMU_API bool emu_state_load(const unsigned char *buf, unsigned len)
 {
     return s_game && s_game->loadState(buf, len);
+}
+
+EMU_API void emu_diff_audit(int on) { wc::s_audit = on != 0; }
+
+// The content-fit lint: one string against its box, measured and drawn by the real
+// console font path - the same textWidth the game API's text_width hands over, bold
+// at scale >= 2 by the house rule. Returns the width overflow in px (0 fits); *over_h
+// takes the height overflow. When draw != 0 the string goes into the current frame,
+// clipped to its box, so the next shot shows every checked string where it lives.
+EMU_API int emu_textfit(const char *text, int x, int y, int w, int h, int scale, int bold,
+                        int draw, int *over_h)
+{
+    const int need_w = wc::Gfx::textWidth(text, scale, bold != 0), need_h = wc::Gfx::textHeight(scale);
+    if (over_h) *over_h = need_h > h ? need_h - h : 0;
+    if (draw) {
+        s_engine.gfx().setClip(x, y, w, h);
+        s_engine.gfx().text(x, y, text, wc::colors::white, scale, bold != 0);
+        s_engine.gfx().clearClip();
+    }
+    return need_w > w ? need_w - w : 0;
+}
+
+// Violations since the last call, with the first one's description. The panel picture
+// and the framebuffer as they were at that moment are the two pictures to look at.
+EMU_API int emu_audit_take(char *msg, int cap)
+{
+    if (msg && cap > 0) { snprintf(msg, (size_t)cap, "%s", wc::s_audit_msg); wc::s_audit_msg[0] = 0; }
+    const unsigned n = wc::s_audit_violations;
+    wc::s_audit_violations = 0;
+    return (int)n;
+}
+
+EMU_API int emu_audit_wasted(void) { return (int)wc::s_audit_wasted; }
+
+EMU_API void emu_audit_images(unsigned char *panel_rgb, unsigned char *fb_rgb)
+{
+    const int W = wc::Gfx::W, H = wc::Gfx::H;
+    const wc::Color *fb = s_engine.gfx().pixels();
+    const auto unpack = [](unsigned char *o, wc::Color v) {
+        v = wc::Color((v >> 8) | (v << 8));   // the framebuffer is kept in the panel's byte order
+        o[0] = (unsigned char)(((v >> 11) & 31) * 255 / 31);
+        o[1] = (unsigned char)(((v >> 5) & 63) * 255 / 63);
+        o[2] = (unsigned char)((v & 31) * 255 / 31);
+    };
+    for (int i = 0; i < W * H; i++) {
+        unpack(panel_rgb + i * 3, s_frame[i]);
+        unpack(fb_rgb + i * 3, fb[i]);
+    }
 }
 
 EMU_API void emu_end(void)

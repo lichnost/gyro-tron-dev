@@ -318,6 +318,42 @@ Notes that matter:
   the package. That is what makes uninstall complete, and what makes a shared game safe to
   run.
 
+#### Days and clocks: the paranoia recipe
+
+The wall clock on a watch is never trustworthy for game logic. It is set from the network
+once per boot when Wi-Fi answers, restored from a cache when the boot had none, and it can
+be set by hand in Settings — so at any moment, without warning, it can jump hours either
+way, land on yesterday, or sit at a stale date after weeks in a drawer. A daily rule
+written naively ("a streak is alive while `now < deadline`") then strands: a jump forward
+kills it, a jump back makes it immortal. Anything in a game that counts days — a streak, a
+daily challenge, a "come back tomorrow" gate — is written so no jump can strand or cheat
+anyone:
+
+- **Never store a deadline. Store `(day, used)`** — the day the rule last ran (days since
+  an epoch, from the wall clock at that moment) and how much of the rule was consumed.
+  A new day or a set-back clock simply resets it; nothing can expire.
+- **Any differing day is a new day, including one in the past.** `stored_day != today`
+  resets — not `today > stored_day`. A clock set back to yesterday must not resurrect
+  yesterday's allowance, and a clock restored after a dead battery lifts every cap
+  entirely: a rule that survived weeks of absence in one jump is a wrong rule.
+- **"Rest until" is never longer than the rest itself.** Compute `until = now + rest`
+  from the current reading and re-check it against a fresh reading; never persist an
+  absolute unlock time. A clock moved back moves pending deadlines back with it —
+  which is what that arithmetic does by construction.
+- **Durations come from `T->now_us` deltas.** The monotonic clock never jumps; the wall
+  clock does. Anything measured in seconds of play (a round timer, a cooldown) compares
+  `now_us - started_us`; wall-clock arithmetic is only for naming the day.
+- **A day boundary can pass mid-session.** Check the day on every entry into the state
+  that cares (a round's start), not once at `begin()` — the watch can cross midnight
+  with the game open, and a network set can move the clock across midnight at any time.
+
+These are rules for game code; the console's own timers (AUTO OFF, POWER OFF) count
+inactivity and are immune by construction. A game that follows the recipe above has its
+daily logic survive every jump a real watch produces — the same rooms that exercise the
+console's clock handling (`tests/test_chaos_time.cpp`) are the shapes to play through a
+daily rule by hand in the emulator (`tap`/`wait` scripts plus a hand-set clock) before
+shipping it.
+
 #### Blob saves (API 1.10)
 
 `save_blob(key, buf, len)` stores `len` bytes under `key`; `save_blob_get(key, buf, max)`

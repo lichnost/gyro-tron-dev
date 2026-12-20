@@ -87,7 +87,10 @@ static bool check_head(const uint8_t *buf, size_t have, size_t file_len,
 
     const tat_section_t *secs = (const tat_section_t *)(buf + sizeof(tat_header_t));
     for (int i = 0; i < h->section_count; i++) {
-        if (secs[i].offset < table || secs[i].offset + secs[i].size > file_len) return false;
+        // In 64 bits: offset + size as the file's own u32s would wrap past 4 GB and
+        // admit a section whose body reads past the buffer.
+        if (secs[i].offset < table ||
+            (uint64_t)secs[i].offset + secs[i].size > file_len) return false;
     }
     *head_out = h;
     *secs_out = secs;
@@ -431,10 +434,14 @@ static int sf_verify(stream_t *s)
 // One relocation section's worth of fixups, the entries already read into memory.
 // The symbol and string tables ride in `meta`/`syms`/`strs`: they are the one part
 // of the ELF the loader needs for its whole pass, so they stay resident while the
-// relocations themselves are streamed a section at a time.
+// relocations themselves are streamed a section at a time. Every index below was
+// read from the package, so each is bounds-checked before use - the tables live in
+// one `meta` allocation, and an unchecked symbol or name index would read past it
+// (or worse, decide what a fixup writes).
 static bool apply_rela(const Elf32_Rela *rel, size_t size, const Elf32_Shdr *sh, int shnum,
-                       const Elf32_Sym *syms, const char *strs, uint8_t *ram, size_t span,
-                       uintptr_t data_base, uintptr_t exec_base, const asset_ref_t *assets)
+                       const Elf32_Sym *syms, int nsyms, const char *strs, size_t strsize,
+                       uint8_t *ram, size_t span, uintptr_t data_base, uintptr_t exec_base,
+                       const asset_ref_t *assets)
 {
     const int count = (int)(size / sizeof(Elf32_Rela));
     for (int r = 0; r < count; r++) {
@@ -453,9 +460,28 @@ static bool apply_rela(const Elf32_Rela *rel, size_t size, const Elf32_Shdr *sh,
             return false;
         }
 
-        const Elf32_Sym *sym = &syms[rel[r].info >> 8];
+        const uint32_t sym_index = rel[r].info >> 8;
+        if (sym_index >= (uint32_t)nsyms) {
+            ESP_LOGE(TAG, "relocation names symbol %lu, past the symbol table",
+                     (unsigned long)sym_index);
+            return false;
+        }
+        const Elf32_Sym *sym = &syms[sym_index];
+        if (sym->shndx != SHN_UNDEF && sym->shndx >= shnum) {
+            ESP_LOGE(TAG, "symbol %lu names section %u, past the section table",
+                     (unsigned long)sym_index, (unsigned)sym->shndx);
+            return false;
+        }
         uintptr_t value;
         if (sym->shndx == SHN_UNDEF) {
+            // A name is an offset into the string table and nothing in the format
+            // bounds it; the table is one allocation of strsize bytes, so the name
+            // must sit inside it and end inside it too.
+            if (sym->name >= strsize || !memchr(strs + sym->name, 0, strsize - sym->name)) {
+                ESP_LOGE(TAG, "symbol %lu's name runs past the string table",
+                         (unsigned long)sym_index);
+                return false;
+            }
             const char *name = strs + sym->name;
             // A packaged game's own files: the table the loader built from its ASST
             // sections. Nothing dereferences it in the console (api->asset() goes
@@ -478,23 +504,28 @@ static bool apply_rela(const Elf32_Rela *rel, size_t size, const Elf32_Shdr *sh,
         // would need - writes wildly past the end and corrupts the heap; .rela.rodata
         // is where the game's descriptor lives, so it does it every single time.
         const uint32_t where = rel[r].offset;
-        if (where + 4 > span) {
+        // In 64 bits: the u32 offset plus the word it fixes would wrap and admit a
+        // write past the image.
+        if ((uint64_t)where + 4 > span) {
             ESP_LOGE(TAG, "relocation at %08lx is outside the image", (unsigned long)where);
             return false;
         }
         *(uint32_t *)(ram + where) = (uint32_t)(value + (uintptr_t)rel[r].addend);
     }
-    (void)shnum;
     return true;
 }
 
 // The game's descriptor, from the already-loaded symbol table.
-static const void *find_sym(const Elf32_Sym *syms, int nsyms, const char *strs, const char *want,
-                            const Elf32_Shdr *sh, uintptr_t data_base, uintptr_t exec_base)
+static const void *find_sym(const Elf32_Sym *syms, int nsyms, const char *strs, size_t strsize,
+                            const char *want, const Elf32_Shdr *sh, int shnum, uintptr_t data_base,
+                            uintptr_t exec_base)
 {
-    for (int s = 0; s < nsyms; s++)
-        if (syms[s].shndx != SHN_UNDEF && strcmp(strs + syms[s].name, want) == 0)
+    for (int s = 0; s < nsyms; s++) {
+        if (syms[s].shndx == SHN_UNDEF || syms[s].shndx >= shnum || syms[s].name >= strsize)
+            continue;
+        if (strcmp(strs + syms[s].name, want) == 0)
             return (const void *)(base_for(sh, syms[s].shndx, data_base, exec_base) + syms[s].value);
+    }
     return NULL;
 }
 
@@ -630,7 +661,10 @@ loader_game_t *loader_open(const char *path)
     for (int i = 0; i < eh.shnum; i++) {
         if (!(sh[i].flags & SHF_ALLOC)) continue;
         if (sh[i].type == SHT_NOBITS) continue;   /* .bss: already zeroed above */
-        if (sh[i].offset + sh[i].size > code->size || sh[i].addr + sh[i].size > g->span) {
+        // In 64 bits: the file's own u32s would wrap and let a section copy into
+        // memory far past the image.
+        if ((uint64_t)sh[i].offset + sh[i].size > code->size ||
+            (uint64_t)sh[i].addr + sh[i].size > g->span) {
             ESP_LOGE(TAG, "%s: section %d does not fit its own image", h->name, i);
             goto fail;
         }
@@ -658,16 +692,20 @@ loader_game_t *loader_open(const char *path)
     ESP_LOGI(TAG, "image %u bytes: data view %p, exec view %p", (unsigned)g->span, g->ram, g->exec);
 
     // The symbol and string tables: the one part of the ELF the loader needs resident
-    // while it works (the relocations name their symbols through it).
+    // while it works (the relocations name their symbols through it). Both are read
+    // whole into one allocation whose size is their sum, so each is bounded by the
+    // code it belongs to - the sum cannot wrap past the allocation on a 32-bit size_t.
     const Elf32_Shdr *symtab = NULL;
     for (int i = 0; i < eh.shnum; i++)
         if (sh[i].type == SHT_SYMTAB) symtab = &sh[i];
-    if (!symtab || symtab->link >= eh.shnum || sh[symtab->link].type != SHT_STRTAB ||
-        symtab->size / sizeof(Elf32_Sym) > 65536) {
+    const Elf32_Shdr *strtab =
+        symtab && symtab->link < eh.shnum && sh[symtab->link].type == SHT_STRTAB
+            ? &sh[symtab->link] : NULL;
+    if (!symtab || !strtab || symtab->size / sizeof(Elf32_Sym) > 65536 ||
+        symtab->size > code->size || strtab->size > code->size) {
         ESP_LOGE(TAG, "%s has no usable symbol table", h->name);
         goto fail;
     }
-    const Elf32_Shdr *strtab = &sh[symtab->link];
     meta = heap_caps_malloc(symtab->size + strtab->size, MALLOC_CAP_SPIRAM);
     // Relocations stream in fixed chunks: a game's .rela.text can reach hundreds of KB,
     // and a buffer for the whole section next to its image does not fit in PSRAM.
@@ -687,6 +725,13 @@ loader_game_t *loader_open(const char *path)
     for (int i = 0; i < eh.shnum; i++) {
         if (sh[i].type != SHT_RELA) continue;
         // sh_info names the section being patched; sh_link the symbol table to read.
+        // sh_info is a section index from the file, so it is bounds-checked like any
+        // other one before it selects a section header.
+        if (sh[i].info >= eh.shnum) {
+            ESP_LOGE(TAG, "%s: relocation section %d names section %u, past the table",
+                     h->name, i, (unsigned)sh[i].info);
+            goto fail;
+        }
         if (!(sh[sh[i].info].flags & SHF_ALLOC)) continue;
         if (sh[i].link != symtab - sh) {
             ESP_LOGE(TAG, "%s: relocation section %d names a second symbol table", h->name, i);
@@ -700,8 +745,9 @@ loader_game_t *loader_open(const char *path)
                 ESP_LOGE(TAG, "%s: cannot read relocation section %d", h->name, i);
                 goto fail;
             }
-            if (!apply_rela(rela, n, sh, eh.shnum, syms, strs, (uint8_t *)g->ram, g->span,
-                            (uintptr_t)g->ram, (uintptr_t)g->exec, g->assets)) {
+            if (!apply_rela(rela, n, sh, eh.shnum, syms, nsyms, strs, strtab->size,
+                            (uint8_t *)g->ram, g->span, (uintptr_t)g->ram, (uintptr_t)g->exec,
+                            g->assets)) {
                 goto fail;
             }
             done += n;
@@ -720,8 +766,8 @@ loader_game_t *loader_open(const char *path)
 
     // The descriptor is const data, so find_sym hands back its address in the data view;
     // the function pointers inside it were relocated to the executable one.
-    g->desc = (const tat_game_t *)find_sym(syms, nsyms, strs, "tat_game", sh, (uintptr_t)g->ram,
-                                           (uintptr_t)g->exec);
+    g->desc = (const tat_game_t *)find_sym(syms, nsyms, strs, strtab->size, "tat_game", sh,
+                                           eh.shnum, (uintptr_t)g->ram, (uintptr_t)g->exec);
     if (!g->desc || g->desc->magic != TAT_GAME_MAGIC) {
         ESP_LOGE(TAG, "%s exports no game", h->name);
         goto fail;

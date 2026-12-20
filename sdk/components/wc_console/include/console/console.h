@@ -37,6 +37,12 @@ void applyBrightness();
 bool appHidden(const char *id);
 void setAppHidden(const char *id, bool hidden);
 
+// ---- raise-to-wake (Settings; persisted): a sleeping watch re-lights when picked up.
+// Off by default: the motion sensor stays on through the sleep, and that idle current
+// is measured on hardware before the default flips (docs/reference/POWER.md).
+bool raiseWakeEnabled();
+void setRaiseWake(bool on);
+
 // ---- motion sensor calibration (persisted; measured by Settings > CALIBRATE)
 void loadTiltCalibration();   // at boot: hands the saved correction to the input layer
 void saveTiltCalibration(const wc::TiltCal &cal);
@@ -72,6 +78,10 @@ float tiltSensGain();                 // the factor the name stands for
 void setTiltSensLevel(int level);     // saves
 
 const char *firmwareVersion();
+// Writes the running version into NVS ("console"/"ran"), once per version change.
+// The flash scripts read it out of their NVS backup and refuse to put older
+// firmware over what the board has been running (update.ps1 / update.sh).
+void noteRanVersion();
 
 // ---- crash breadcrumbs
 // A crash takes the serial log with it, so the console remembers what it was

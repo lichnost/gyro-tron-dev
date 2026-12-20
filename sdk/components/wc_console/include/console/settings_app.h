@@ -59,7 +59,7 @@ public:
     void draw(wc::Engine &e, wc::Gfx &g) override;
 
 private:
-    enum Item { BRIGHTNESS, VOLUME, THEME, GAMES, WIFI, NETWORK, AUTO_OFF, POWER_OFF, SENSITIVITY, CALIBRATE, UPDATE, VERSION, TIMEZONE, ITEM_COUNT };
+    enum Item { BRIGHTNESS, VOLUME, THEME, GAMES, WIFI, NETWORK, AUTO_OFF, POWER_OFF, SENSITIVITY, RAISE_WAKE, CALIBRATE, UPDATE, VERSION, TIMEZONE, ITEM_COUNT };
     void activate(wc::Engine &e, int item);
     void drawRow(wc::Gfx &g, int item, int y);
 

@@ -69,6 +69,10 @@ esp_err_t imu_init(void);
 esp_err_t imu_read(imu_sample_t *out);
 uint32_t  imu_misses(void);                  // failed and repeated reads since boot
 void      imu_sleep(bool sleep);
+// Raise-to-wake: the chip stays on through the sleep, accelerometer at its low-power
+// ODR, and pulls INT1 low on a raise; the engine arms PIN_IMU_INT1 as the GPIO
+// wakeup source beside it. Off restores the run-time configuration imu_init set.
+esp_err_t imu_wake_on_motion(bool on);
 
 // ---------------------------------------------------------------- power
 esp_err_t pmu_init(void);

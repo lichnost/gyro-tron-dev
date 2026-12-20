@@ -342,7 +342,7 @@ class Console:
 
     _runs = 0
 
-    def __init__(self, game, seed=0, quiet=False, fresh=False, verbose=False, defines=(), assets=()):
+    def __init__(self, game, seed=0, quiet=False, fresh=False, verbose=False, defines=(), assets=(), audit=False):
         self.game = game
         lib = build(game, verbose=verbose, extra_defines=tuple(defines))
         # Loaded from a copy, so that the next build can replace the library while a window
@@ -352,6 +352,14 @@ class Console:
         shutil.copyfile(lib, self._copy)
         self.lib = ctypes.CDLL(self._copy)
         L = self.lib
+        # The incremental-equals-full audit (--diff-audit / EMU_DIFF_AUDIT): every
+        # presented frame is held against what the watch's diff presenter would send.
+        self.audit = audit
+        if audit:
+            L.emu_diff_audit(1)
+            L.emu_audit_take.argtypes = [ctypes.c_char_p, ctypes.c_int]
+            L.emu_audit_take.restype = ctypes.c_int
+            L.emu_audit_images.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
         L.emu_add_asset.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
         L.emu_options.argtypes = [ctypes.c_char_p, ctypes.c_uint, ctypes.c_int]
         L.emu_input.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint] + [ctypes.c_float] * 10
@@ -556,7 +564,32 @@ class Console:
         done = self.lib.emu_step(dt) != 0
         if self.on_frame:
             self.on_frame()
+        if self.audit:
+            self.check_audit()
         return done
+
+    def check_audit(self):
+        """The audit's verdict, frame by frame: nonzero means this scripted run just
+        presented a frame the watch would have shown wrong - pixels changed outside
+        the dirty bands. Both pictures land beside the run before the script dies."""
+        msg = ctypes.create_string_buffer(192)
+        if self.lib.emu_audit_take(msg, len(msg)):
+            panel = ctypes.create_string_buffer(SCREEN * SCREEN * 3)
+            fb = ctypes.create_string_buffer(SCREEN * SCREEN * 3)
+            self.lib.emu_audit_images(panel, fb)
+            from PIL import Image
+            for name, buf in (("audit-panel.png", panel), ("audit-framebuffer.png", fb)):
+                Image.frombytes("RGB", (SCREEN, SCREEN), buf.raw).save(
+                    os.path.join(OUT, self.game, name))
+            sys.exit(f"diff audit: {msg.value.decode(errors='replace')} "
+                     f"(pictures in build/emu/{self.game}/audit-*.png)")
+
+    def audit_summary(self):
+        """Frames queued with nothing new to push - the row hashes would eat them on
+        the watch, so it is a number to know, not a failure."""
+        wasted = self.lib.emu_audit_wasted()
+        if wasted:
+            print(f"  diff audit: {wasted} frame(s) presented with nothing new to push")
 
     def run(self, seconds, dt=1 / 60):
         home = False
@@ -761,6 +794,26 @@ def run_script(console, script, out_dir):
                     sys.exit(f"expect_log: no line matching {pattern!r} within {limit}s "
                              f"(logged since the last expectation: {console.log_lines[-3:]})")
                 console.step()
+        elif op == "textfit":
+            # The content-fit gate: the string must fit its box in the real console
+            # font (bold at scale >= 2 by the house rule), or the script dies saying
+            # by how much. `draw` is on: the string goes into the frame clipped to its
+            # box, so a shot after a run of textfits shows every checked string.
+            m = re.match(r'"([^"]*)"\s+(.*)', " ".join(a))
+            if not m:
+                sys.exit(f"textfit: want textfit \"TEXT\" <x> <y> <w> <h> [scale] [bold], got {a}")
+            nums = [int(float(v)) for v in m.group(2).split()]
+            if len(nums) < 4:
+                sys.exit(f"textfit: want textfit \"TEXT\" <x> <y> <w> <h> [scale] [bold], got {a}")
+            x, y, w, h = nums[:4]
+            scale = nums[4] if len(nums) > 4 else 2
+            bold = nums[5] if len(nums) > 5 else (1 if scale >= 2 else 0)
+            over_h = ctypes.c_int()
+            over_w = console.lib.emu_textfit(m.group(1).encode(), x, y, w, h, scale, bold, 1,
+                                             ctypes.byref(over_h))
+            if over_w > 0 or over_h.value > 0:
+                sys.exit(f"textfit: '{m.group(1)}' overflows its {w}x{h} box at scale {scale} "
+                         f"(needs {w + over_w}x{h + over_h.value})")
         elif op == "dbg":
             # A fixture command to the game, through its own tat_dbg hook. A game
             # without one fails the script here rather than silently doing nothing.
@@ -941,6 +994,10 @@ def main():
     s.add_argument("--seed", type=int, default=1, help="the dice; the same seed is the same run")
     s.add_argument("--fresh", action="store_true", help="forget the saved scores first")
     s.add_argument("--quiet", action="store_true", help="no log")
+    s.add_argument("--diff-audit", action="store_true",
+                   help="fail the run if a presented frame changes pixels outside its "
+                        "dirty bands, or pushes a frame whose pixels were already on "
+                        "the panel (also EMU_DIFF_AUDIT=1)")
     s.add_argument("--record", metavar="FILE.mp4",
                    help="film the whole scripted run (needs ffmpeg); the session's own "
                         "audio is mixed in when the game made any")
@@ -974,8 +1031,9 @@ def main():
         return
     script = open(args.script).read() if os.path.exists(args.script) else args.script
     assets = [a.split("=", 1) for a in args.asset]
+    audit = args.diff_audit or os.environ.get("EMU_DIFF_AUDIT") not in (None, "", "0")
     console = Console(args.game, seed=args.seed, quiet=args.quiet, fresh=args.fresh, verbose=True,
-                      assets=assets, defines=tuple(args.define))
+                      assets=assets, defines=tuple(args.define), audit=audit)
     film = film_open(args.record) if args.record else None
     if film:
         console.on_frame = lambda: film.stdin.write(film_frame(console).tobytes())
@@ -983,6 +1041,8 @@ def main():
         run_script(console, script, args.out or os.path.join(OUT, args.game))
     finally:
         console.dump_log_tail()
+        if audit:
+            console.audit_summary()
     if film:
         film.stdin.close()
         film.wait()

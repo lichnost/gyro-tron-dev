@@ -1,0 +1,16 @@
+{
+  "_note": "Every string echo draws, in the screen-pixel box it lives in (boxes derived from the banner layout in echo.c: the panel is 366 wide centered at 50..416, lines 16 tall). tools/textfit_check.py renders each one through the real console font and fails on overflow; games/echo/tests/test_content.py runs it.",
+  "strings": [
+    {"text": "WATCH THE PADS", "box": [50, 218, 366, 16], "scale": 2, "bold": true},
+    {"text": "THEN TOUCH THEM IN ORDER", "box": [50, 238, 366, 16], "scale": 2},
+    {"text": "TAP TO START", "box": [50, 256, 366, 16], "scale": 2},
+    {"text": "YOU LOSE", "box": [50, 218, 366, 16], "scale": 2, "bold": true},
+    {"text": "YOU GOT TO ROUND 99", "box": [50, 238, 366, 16], "scale": 2},
+    {"text": "BEST 99   TAP TO PLAY", "box": [50, 256, 366, 16], "scale": 2},
+    {"text": "NEW BEST!", "box": [50, 264, 366, 16], "scale": 2, "bold": true},
+    {"text": "NICE!", "box": [50, 264, 366, 16], "scale": 2, "bold": true},
+    {"text": "WATCH", "box": [50, 264, 366, 16], "scale": 2, "bold": true},
+    {"text": "YOUR GO", "box": [50, 264, 366, 16], "scale": 2, "bold": true},
+    {"text": "99", "box": [50, 192, 366, 56], "scale": 8, "bold": true}
+  ]
+}

@@ -175,12 +175,29 @@ wait_pixel <x> <y> <#hex> [tol] [s]  run frames until the pixel is within tol of
                                      to what is on screen instead of one seed's timings
 wait_log "<regex>" [seconds]         run frames until the game has logged a matching
                                      line (default timeout 30 s; works with --quiet)
+textfit "TEXT" <x> <y> <w> <h> [scale] [bold]
+                                     the content-fit gate (docs/reference/LOOK.md):
+                                     the string must fit its box in the real console
+                                     font or the script dies saying by how much; it is
+                                     drawn into the frame either way, so a shot shows
+                                     every checked string where it lives. tools/
+                                     textfit_check.py drives a game's content.json
+                                     through this
 ```
 
 A `wait_pixel`/`wait_log` timeout exits nonzero with the reason, so a scripted run fails
 loudly instead of capturing the wrong moment. The game's log reaches the script even under
 `--quiet`: the library piles lines up (like its PCM stream) and `Console.pump_log()` drains
 them into `log_lines`.
+
+`shot --diff-audit` (or `EMU_DIFF_AUDIT=1`) holds every presented frame against what the
+watch's diff presenter would send: pixels the game (or a console screen) changed outside
+its dirty bands would stay stale on the panel, so the run fails on the first one, with
+the panel's picture and the framebuffer's dumped to `build/emu/<game>/audit-*.png`.
+Frames presented with nothing new to push are counted and reported at the end - screens
+repaint their rows twice on entry, and the row hashes eat that on the watch - but they
+do not fail anything. This is the incremental-equals-full test, from the outside: a game
+whose dirty flags miss a band fails the audit loudly instead of glitching on hardware.
 
 `build <game> [game ...]` compiles without opening a window - the fast "does it
 still build" check (what the dev plugin's `compile_game` calls). `load <file.tat>`

@@ -138,6 +138,35 @@ void setTiltSensLevel(int level)
     }
 }
 
+// ---- raise-to-wake: a sleeping watch re-lights when picked up. Off by default - the
+// motion sensor draws its idle current all through the sleep, and that cost is
+// measured on hardware before the feature ships on (docs/reference/POWER.md).
+static int s_raise_wake = -1;
+
+bool raiseWakeEnabled()
+{
+    if (s_raise_wake < 0) {
+        nvs_handle_t h;
+        s_raise_wake = 0;
+        if (nvs_open("console", NVS_READONLY, &h) == ESP_OK) {
+            uint8_t v;
+            if (nvs_get_u8(h, "raise_wake", &v) == ESP_OK) s_raise_wake = v ? 1 : 0;
+            nvs_close(h);
+        }
+    }
+    return s_raise_wake != 0;
+}
+
+void setRaiseWake(bool on)
+{
+    s_raise_wake = on ? 1 : 0;
+    nvs_handle_t h;
+    if (nvs_open("console", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_u8(h, "raise_wake", uint8_t(s_raise_wake));
+    nvs_commit(h);
+    nvs_close(h);
+}
+
 bool appHidden(const char *id)
 {
     if (std::strcmp(id, "settings") == 0) return false;
@@ -165,6 +194,23 @@ void setAppHidden(const char *id, bool hidden)
 // crash-dump and brightness machinery along that it does not.
 
 const char *firmwareVersion() { return esp_app_get_description()->version; }
+
+void noteRanVersion()
+{
+    // The last version that actually ran, where the flash scripts can find it without
+    // the firmware answering: update.ps1 reads it out of the NVS partition it backs
+    // up and refuses to put older firmware over what the board has been running.
+    // Written only when it changed, so a boot costs no flash wear.
+    nvs_handle_t h;
+    if (nvs_open("console", NVS_READWRITE, &h) != ESP_OK) return;
+    const char *v = firmwareVersion();
+    char ran[48] = {0};
+    size_t len = sizeof(ran);
+    if (nvs_get_str(h, "ran", ran, &len) != ESP_OK || std::strcmp(ran, v) != 0)
+        nvs_set_str(h, "ran", v);
+    nvs_commit(h);
+    nvs_close(h);
+}
 
 // ------------------------------------------------------------------ crash breadcrumbs
 

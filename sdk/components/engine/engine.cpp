@@ -222,6 +222,15 @@ void Engine::doSleep(bool keep_frame)
     if (!keep_frame) irisOut();
     quiesce();
 
+    // Raise-to-wake: asked once per sleep, before the stage split below. The motion
+    // sensor goes back on in its wake-on-motion mode (quiesce put it to sleep), and
+    // stage 1 arms its INT1 beside PWR as a wakeup source - being picked up counts as
+    // coming back, so the watch re-lights in the hand. It still sleeps harder (stage 2,
+    // then off) exactly as without: deep sleep powers the sensor down whatever this
+    // says, and the USB nap below is a cabled state where motion is meaningless.
+    const bool raise_wake = raise_wake_ && raise_wake_();
+    if (raise_wake) imu_wake_on_motion(true);
+
     // On USB power, nap rather than sleep. Light sleep does not hold with a cable in: the
     // chip comes straight back out (measured: "sleep", then "wake" 354 ms later), so the
     // screen of a watch left on its charger overnight never went dark - on an AMOLED, the
@@ -245,12 +254,14 @@ void Engine::doSleep(bool keep_frame)
         suspended = true;
         // Stage 1: light sleep. RAM is kept, so a PWR press resumes instantly.
         gpio_wakeup_enable(PIN_KEY_PWR, GPIO_INTR_HIGH_LEVEL);
+        if (raise_wake) gpio_wakeup_enable(PIN_IMU_INT1, GPIO_INTR_LOW_LEVEL);   // INT1 idles high
         esp_sleep_enable_gpio_wakeup();
         if (auto_off_s_ > 0) esp_sleep_enable_timer_wakeup(uint64_t(auto_off_s_) * 1000000ULL);
         const int64_t t0 = esp_timer_get_time();
         const esp_err_t slept = esp_light_sleep_start();
         const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
         gpio_wakeup_disable(PIN_KEY_PWR);
+        if (raise_wake) gpio_wakeup_disable(PIN_IMU_INT1);
         esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
         esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
         // Said every time, because "it woke up by itself" cannot be looked into afterwards
@@ -271,6 +282,7 @@ void Engine::doSleep(bool keep_frame)
     ESP_LOGI(TAG, "wake");
 
     touch_sleep(false);
+    if (raise_wake) imu_wake_on_motion(false);   // back to the run-time sensor configuration
     imu_sleep(false);
     // The framebuffer lives in PSRAM and kept its picture through the light sleep; the
     // panel's own memory is not assumed to. When the frame should come back, wake the

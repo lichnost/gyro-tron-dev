@@ -117,6 +117,9 @@ void SettingsApp::activate(wc::Engine &e, int item)
         wc::audio::play(&tick, 1);
         break;
     }
+    case RAISE_WAKE:
+        setRaiseWake(!raiseWakeEnabled());
+        break;
     case CALIBRATE:
         if (calibrate_) e.switchTo(*calibrate_);
         return;
@@ -197,6 +200,9 @@ void SettingsApp::drawRow(wc::Gfx &g, int item, int y)
     case AUTO_OFF: ui::rowAt(g, y, "AUTO OFF", AUTO_OFF_NAMES[autoOffIndex()]); break;
     case POWER_OFF: ui::rowAt(g, y, "POWER OFF", POWER_OFF_NAMES[powerOffIndex()]); break;
     case SENSITIVITY: ui::rowAt(g, y, "SENSITIVITY", TILT_SENS_NAMES[tiltSensLevel()]); break;
+    case RAISE_WAKE:
+        ui::rowAt(g, y, "RAISE WAKE", raiseWakeEnabled() ? "ON" : "OFF", raiseWakeEnabled() ? ui::GO : ui::DIM);
+        break;
     case GAMES: ui::rowAt(g, y, "GAMES", "CHOOSE", ui::ACCENT); break;
     case CALIBRATE:
         ui::rowAt(g, y, "CALIBRATE", tiltCalibrationLabel(), tiltCalibrated() ? ui::GO : ui::ACCENT);

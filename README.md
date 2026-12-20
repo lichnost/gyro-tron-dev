@@ -73,7 +73,7 @@ a built `sdk/build/<id>.tat` that passes `cli.py validate`.
 | `cli.py` | The toolkit on the command line (see above) |
 | `toolkit.py`, `tatref.py` | What each command does, and the reference material it serves |
 | `selftest.py` | The self-test — the acceptance gate for a change (see CONTRIBUTING) |
-| `skills/` | `gyrotron-core`, `gyrotron-build-test`, `gyrotron-design`, `gyrotron-prod`, `gyrotron-ship`, `gyrotron-hw`, `pixellab-render`, `pixellab-touchup` |
+| `skills/` | `gyrotron-core`, `gyrotron-build-test`, `gyrotron-design`, `gyrotron-prod`, `gyrotron-ship`, `gyrotron-hw`, `gyrotron-playtester`, `gyrotron-reviewer`, `pixellab-render`, `pixellab-touchup` |
 
 Every path a command takes or returns is relative to the root, and the root is `sdk/`
 in a standalone install: `new` writes `games/<id>/`, `build` writes
@@ -90,8 +90,11 @@ by a person, a paid Pixel Lab render from that picture as init, the widest palet
 renders need, a classical finishing; `references/art-*.md` carry it);
 `gyrotron-prod` — milestones, the scope check, the readiness check; `gyrotron-ship` —
 package, validate, install; `gyrotron-hw` — a real watch over USB;
-`pixellab-render` / `pixellab-touchup` — the render pass's API (paid; needs
-`PIXELLAB_TOKEN`). Each step is a `cli.py` command (see the table above); under the
+`gyrotron-playtester` — the independent black-box pass a gameplay/UI change ships
+with (plays the final build as a player, files findings, never fixes game code);
+`gyrotron-reviewer` — the read-only correctness review before a push, with the
+gates it verified and one verdict line; `pixellab-render` / `pixellab-touchup` —
+the render pass's API (paid; needs `PIXELLAB_TOKEN`). Each step is a `cli.py` command (see the table above); under the
 hood the CLI wraps the repo's own tools — `tools/emu/emu.py`, `tools/mktat.py`,
 `tools/hw_debug.py`, `tools/art/`, the manager app.
 

@@ -164,7 +164,9 @@ static bool write_pending(tat_blob_store_t *st)
     // between the two is a power cut that loses this key's save, not every key's.
     if (ok && remove(path) != 0 && errno != ENOENT) ok = false;
     if (ok && rename(tmp, path) != 0) ok = false;
-    if (!ok) remove(tmp);
+    // Only our own partial file goes: POSIX remove() takes a directory too (rmdir), and
+    // cleaning the blocker out of tmp's place would turn the failed write into a landed one.
+    if (!ok && f) remove(tmp);
     return ok;
 }
 

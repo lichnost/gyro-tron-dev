@@ -40,7 +40,7 @@ def build_parser():
     p = sub.add_parser("shot", help="run a script headless and capture screenshots")
     p.add_argument("game_id")
     p.add_argument("script", help='e.g. "wait 0.5; tap 233 233; wait 2; shot menu.png"')
-    p.add_argument("--out", help="output directory (default build/emu/<game>)")
+    p.add_argument("--out", dest="out_dir", help="output directory (default build/emu/<game>)")
     p.add_argument("--seed", type=int)
     p.add_argument("--fresh", action="store_true", help="forget saved scores first")
     p.add_argument("--define", action="append", default=[],
@@ -106,7 +106,10 @@ def main():
         "install": toolkit.install_to_watch, "log": toolkit.get_log,
         "watch": toolkit.watch_control, "art": toolkit.art_tool,
     }[cmd]
-    print(json.dumps(run(a), indent=2, ensure_ascii=False))
+    # A console on a code page that cannot name every path (cp1251 on a Russian Windows)
+    # would raise on the print; the replacement character is the honest output.
+    out = json.dumps(run(a), indent=2, ensure_ascii=False)
+    sys.stdout.buffer.write(out.encode("utf-8", errors="replace") + b"\n")
 
 
 if __name__ == "__main__":

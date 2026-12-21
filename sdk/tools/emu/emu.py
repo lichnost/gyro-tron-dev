@@ -173,8 +173,10 @@ def find_msvc():
 
 def library_path(game, defines=()):
     ext = ".dll" if os.name == "nt" else ".dylib" if sys.platform == "darwin" else ".so"
-    # A build with test switches is a different library: it must not be mistaken for the game.
-    return os.path.join(OUT, game, game + "".join("+" + d for d in defines) + ext)
+    # A build with test switches is a different library: it must not be mistaken for
+    # the game. So is an instrumented one (EMU_COVERAGE=1).
+    cov = "+cov" if os.environ.get("EMU_COVERAGE") not in (None, "", "0") else ""
+    return os.path.join(OUT, game, game + cov + "".join("+" + d for d in defines) + ext)
 
 
 def build(game, force=False, verbose=False, extra_defines=()):
@@ -203,6 +205,12 @@ def build(game, force=False, verbose=False, extra_defines=()):
                 sys.exit(f"template game games/{base} has no .c files")
     sources = [os.path.join(ROOT, s) for s in CONSOLE_SOURCES] + [os.path.join(HERE, "emu_core.cpp"),
                                                                  os.path.join(HERE, "emu_assets.c")] + game_sources
+    # A screen's own list can repeat a console source (the power menu is both), and
+    # the gcc objects are named by basename: one file, one object, or the link sees
+    # the same definitions twice. (MSVC overwrites the duplicate object silently,
+    # which is why only gcc builds ever tripped over this.)
+    seen = set()
+    sources = [s for s in sources if not (s in seen or seen.add(s))]
     lib = library_path(game, extra_defines)
     # A game's own headers (vendored shim, engine) change its binary just as much as its
     # sources do - editing one used to leave a stale DLL that only a touch of a .c exposed.
@@ -221,7 +229,9 @@ def build(game, force=False, verbose=False, extra_defines=()):
     game_inc = os.path.join(game_dir, "include") if game_dir else None
     if game_inc and os.path.isdir(game_inc):
         incs.append(game_inc)
-    msvc = find_msvc() if os.name == "nt" else None
+    # EMU_GCC=1 skips the MSVC build on Windows: the coverage run needs gcc's
+    # --coverage, which only the gcc/clang path below produces.
+    msvc = None if os.environ.get("EMU_GCC") not in (None, "", "0") else (find_msvc() if os.name == "nt" else None)
     # A game's forced prelude (include/cd_preload.h) remaps libc names the watch does
     # not export; the emulator applies it too, so both builds share one source.
     preload = os.path.join(game_inc, "cd_preload.h") if game_inc else ""
@@ -277,6 +287,11 @@ def build(game, force=False, verbose=False, extra_defines=()):
         cc = shutil.which("gcc") or shutil.which("clang")
         if not cxx or not cc:
             sys.exit("no C++ compiler found: install gcc or clang (or the MSVC build tools on Windows)")
+        # EMU_COVERAGE=1 instruments the build for the coverage run: same line table
+        # at -O1, which halves the run time for the same line numbers, and gcov data
+        # written beside the objects (tests/coverage.* points gcovr there).
+        cov = ["--coverage"] if os.environ.get("EMU_COVERAGE") not in (None, "", "0") else []
+        opt = ["-O1"] if cov else ["-O2"]
         objs = []
         for s in sources:
             o = os.path.join(work, os.path.basename(s) + ".o")
@@ -284,8 +299,8 @@ def build(game, force=False, verbose=False, extra_defines=()):
             # Warnings are errors in what we own; vendored code warns (and only there).
             warn = ["-Werror", "-Wall", "-Wextra", "-Wno-unused-parameter"] \
                 if s in strict else ["-w"]
-            cmd = [cc if is_c else cxx, "-c", "-O2", "-fPIC", "-std=gnu17" if is_c else "-std=gnu++20"] \
-                + warn + ["-o", o, s]
+            cmd = [cc if is_c else cxx, "-c", *opt, "-fPIC", "-std=gnu17" if is_c else "-std=gnu++20"] \
+                + cov + warn + ["-o", o, s]
             cmd += ["-I" + i for i in incs] + ["-D" + d for d in defines]
             if s in game_sources:
                 cmd += gcc_forced
@@ -293,7 +308,11 @@ def build(game, force=False, verbose=False, extra_defines=()):
             if r.returncode:
                 sys.exit(r.stdout + r.stderr)
             objs.append(o)
-        r = subprocess.run([cxx, "-shared", "-o", lib, "-Wl,-Map," + lib + ".map"] + objs + ["-lm"],
+        # The runtime statically: a gcc-built DLL draws its mingw runtime DLLs from
+        # whichever mingw64 is first on PATH, and a mismatch is a load failure, not
+        # a build result (the same reason tests/run.* link theirs statically).
+        r = subprocess.run([cxx, "-shared", *cov, "-static",
+                            "-o", lib, "-Wl,-Map," + lib + ".map"] + objs + ["-lm"],
                            capture_output=True, text=True, errors="replace")
     if r.returncode:
         # The compiler names every file as it goes; only what went wrong is worth reading.
@@ -342,7 +361,8 @@ class Console:
 
     _runs = 0
 
-    def __init__(self, game, seed=0, quiet=False, fresh=False, verbose=False, defines=(), assets=(), audit=False):
+    def __init__(self, game, seed=0, quiet=False, fresh=False, verbose=False, defines=(), assets=(), audit=False,
+                 save_dir=None):
         self.game = game
         lib = build(game, verbose=verbose, extra_defines=tuple(defines))
         # Loaded from a copy, so that the next build can replace the library while a window
@@ -385,7 +405,10 @@ class Console:
         L.emu_audio_take.restype = ctypes.c_int
         L.emu_audio_rate.restype = ctypes.c_int
 
-        save = os.path.join(OUT, game, "save.txt")
+        # save_dir moves where the save files live (the scenario runner keeps every
+        # scenario's saves in its own run directory, so a scenario never plays against
+        # the scores a hand-run left behind).
+        save = os.path.join(save_dir or os.path.join(OUT, game), "save.txt")
         if fresh and os.path.exists(save):
             os.remove(save)
         L.emu_options(save.encode(), seed, 1 if quiet else 0)
@@ -991,6 +1014,9 @@ def main():
     s.add_argument("game")
     s.add_argument("script", help="the steps, or a file of them")
     s.add_argument("--out", default=None, help="where pictures go (default build/emu/<game>)")
+    s.add_argument("--save-dir", default=None,
+                   help="where the game's save files live (default build/emu/<game>) - a "
+                        "scenario runner points it at its own directory per run")
     s.add_argument("--seed", type=int, default=1, help="the dice; the same seed is the same run")
     s.add_argument("--fresh", action="store_true", help="forget the saved scores first")
     s.add_argument("--quiet", action="store_true", help="no log")
@@ -1033,7 +1059,8 @@ def main():
     assets = [a.split("=", 1) for a in args.asset]
     audit = args.diff_audit or os.environ.get("EMU_DIFF_AUDIT") not in (None, "", "0")
     console = Console(args.game, seed=args.seed, quiet=args.quiet, fresh=args.fresh, verbose=True,
-                      assets=assets, defines=tuple(args.define), audit=audit)
+                      assets=assets, defines=tuple(args.define), audit=audit,
+                      save_dir=args.save_dir)
     film = film_open(args.record) if args.record else None
     if film:
         console.on_frame = lambda: film.stdin.write(film_frame(console).tobytes())

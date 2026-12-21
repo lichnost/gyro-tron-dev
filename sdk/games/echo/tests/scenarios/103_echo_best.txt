@@ -1,0 +1,18 @@
+# The best, end to end: a fixture-set best of 12, a jump into round 13, the round
+# won the way the right presses would win it - and the cheer that comes with a new
+# best, saved the way play saves it.
+target echo
+seed 7
+title Round 13 sets a new best
+
+wait 1
+expect_log "screen=echo_ready"
+dbg "best 12"
+expect_log "echo_state best=12"
+dbg "round 13"
+expect_log "screen=echo_show"
+expect_log "screen=echo_input" 15
+dbg "win"
+expect_log "round 13 done"
+dbg "stats"
+expect_log "echo_state best=13 len=13 at=13 phase=cheer"

@@ -489,6 +489,21 @@ What is deliberately absent at our scale: per-game C++ test binaries with their 
 physics step - our games' logic runs under the emulator, which is the same code the
 watch runs, and the pyramid above is the same shape one directory per game.
 
+#### The scenario suite, and who plays it
+
+The layers above live in the game's own `tests/`; the scenario suite runs by
+`python tools/playtest.py` over `tests/scenarios/` (the console's screens) and each
+game's `games/<id>/tests/scenarios/` - numbered scenarios for
+the console's screens and for the emulator-carried games, each run fresh in its own
+directory, asserted with `expect_log`, and pinned where it matters by committed
+goldens; the report lands in `build/qa-run/report.md` (`tests/README.md` has the
+detail). A gameplay or UI change ships with an independent playtester's pass over
+the final build: the **gyrotron-playtester** skill in the dev plugin is that role -
+black-box, source-free, findings only, never fixes game code - and the
+**gyrotron-reviewer** skill is the read-only correctness review that verifies the
+gates actually ran and requires that pass before a verdict. An implementer's own
+run does not replace the independent pass.
+
 ### 4.3 Porting a game to the API
 
 What the first two conversions came down to, so the rest come out the same shape. A ported

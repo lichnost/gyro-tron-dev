@@ -204,7 +204,16 @@ still build" check (what the dev plugin's `compile_game` calls). `load <file.tat
 (or a game id with a `build/<id>.tat`) builds nothing: it hands the package to the
 firmware's real loader and prints what the loader decides - no execution. `play
 <game>` also takes `--zoom N` for a bigger window; `shot` takes `--asset NAME=PATH`
-(repeatable) to stand a local file in for one of the game's packaged assets.
+(repeatable) to stand a local file in for one of the game's packaged assets, and
+`--save-dir DIR` to point the game's save files somewhere else - the scenario
+runner (`tools/playtest.py`) points it at its own directory per run.
+
+Two environment switches change how the library is built: `EMU_GCC=1` skips the
+MSVC build on Windows and uses gcc (the coverage run needs gcc's instrumentation),
+and `EMU_COVERAGE=1` instruments the gcc build with `--coverage` at `-O1` - the
+library lands beside the normal one with a `+cov` name, and gcov's data files are
+written beside the objects when the process exits. `tests/coverage.sh` is what
+drives both; nothing else needs to.
 
 From Python, `Console(game, defines=("SK_AUTOPILOT",))` builds the game with a test switch
 of its own turned on, as a separate library. Both `play` and `shot` take the same switches

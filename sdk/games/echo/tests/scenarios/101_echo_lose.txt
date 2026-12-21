@@ -1,0 +1,23 @@
+# A wrong pad loses the round: the pad it should have been lights while the jingle
+# plays, the banner names the round and the best, and one tap after the beat starts
+# a fresh game that keeps the best.
+target echo
+seed 7
+title Wrong pad loses, best kept
+
+wait 1
+expect_log "screen=echo_ready"
+tap 233 233
+expect_log "screen=echo_input"
+# The pattern's one pad is left; right is wrong.
+tap 386 233
+expect_log "screen=echo_lost"
+wait 1.05
+dbg "stats"
+expect_log "echo_state best=0 len=1 at=0 phase=lost"
+shot lost.png
+golden lost.png
+tap 233 233
+expect_log "screen=echo_ready"
+dbg "stats"
+expect_log "echo_state best=0 len=1 at=0 phase=ready"

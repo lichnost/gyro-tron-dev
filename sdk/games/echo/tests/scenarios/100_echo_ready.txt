@@ -1,0 +1,23 @@
+# A fresh game of echo: the ready banner, the first pattern played, and the first
+# round won by the finger itself - on this seed the pads begin left. The fixtures
+# (`dbg "stats"`) assert the state a play could reach; the golden pins the round-2
+# show the moment it opens, before the first pad lights.
+target echo
+seed 7
+title Ready, and round 1 by hand
+
+wait 1
+expect_log "screen=echo_ready"
+dbg "stats"
+expect_log "echo_state best=0 len=1 at=0 phase=ready"
+tap 233 233
+expect_log "screen=echo_show"
+expect_log "screen=echo_input"
+tap 80 233
+expect_log "round 1 done"
+expect_log "screen=echo_cheer"
+expect_log "screen=echo_show"
+dbg "stats"
+expect_log "echo_state best=1 len=2 at=0 phase=show"
+shot round2.png
+golden round2.png

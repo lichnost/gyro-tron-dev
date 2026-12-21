@@ -26,7 +26,10 @@ static inline DIR *opendir(const char *path)
     std::error_code ec;
     DIR *d = new (std::nothrow) DIR();
     if (!d) return 0;
-    d->it = std::filesystem::directory_iterator(std::filesystem::u8path(path), ec);
+    // path(char8_t*) and not the deprecated u8path(): the same bytes, spelled the
+    // way every compiler since C++20 takes without a warning.
+    d->it = std::filesystem::directory_iterator(
+        std::filesystem::path(reinterpret_cast<const char8_t *>(path)), ec);
     if (ec) {
         delete d;
         return 0;

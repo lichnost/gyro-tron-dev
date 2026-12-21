@@ -1,0 +1,21 @@
+# Swipe left opens the console's pause menu over the game. Pausing during playback
+# replays the pattern from its first pad - a pause must not be a way to study it -
+# and RESTART GAME starts the game over from the ready banner.
+target echo
+seed 7
+title Pause replays, restart begins again
+
+wait 1
+expect_log "screen=echo_ready"
+tap 233 233
+expect_log "screen=echo_show"
+swipe 150 233 30 233
+wait 0.5
+dbg "stats"
+# Half a second into the replay lead the player is still at the pattern's first pad;
+# an un-paused show would have played it already.
+expect_log "echo_state best=0 len=1 at=0 phase=show"
+shot menu.png
+golden menu.png
+tap 233 197
+expect_log "screen=echo_ready"

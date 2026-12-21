@@ -24,8 +24,16 @@ function Have($cmd) { return [bool](Get-Command $cmd -ErrorAction SilentlyContin
 # of its own arguments has to survive both shapes.
 $pyArgs = @()
 function InvokePy {
-    if ($script:pyArgs.Count -gt 1) { & $script:pyArgs[0] $script:pyArgs[1] @args; return }
-    & $script:pyArgs[0] @args
+    # A native command's stderr becomes a terminating error under
+    # ErrorActionPreference=Stop (PS 5.1), so the probes run with it relaxed.
+    $eap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        if ($script:pyArgs.Count -gt 1) { & $script:pyArgs[0] $script:pyArgs[1] @args; return }
+        & $script:pyArgs[0] @args
+    } finally {
+        $ErrorActionPreference = $eap
+    }
 }
 
 # ---------------------------------------------------------------- python

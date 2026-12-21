@@ -198,7 +198,10 @@ def find_xtensa_gcc():
         if not os.path.isdir(base):
             continue
         for dirpath, dirnames, _ in os.walk(base):
-            if os.path.basename(dirpath) == "bin" and "xtensa-esp32s3" in dirpath:
+            # The bin folder names the target in some layouts (idf-tools' per-target tree)
+            # and not in others (the unified xtensa-esp-elf zip) - the gcc file itself
+            # carries the target in both.
+            if os.path.basename(dirpath) == "bin":
                 for name in os.listdir(dirpath):
                     if name.startswith("xtensa-esp32s3-elf-gcc"):
                         return os.path.join(dirpath, name)
@@ -234,8 +237,17 @@ def create_game(a):
         return {"error": "name and author max 23 chars each (24-byte package fields, NUL kept)"}
     if len(accent) != 3 or not all(isinstance(v, int) and 0 <= v <= 255 for v in accent):
         return {"error": "accent must be [r, g, b], 0..255 each"}
-    if os.path.exists(p("games", gid)):
-        return {"error": f"games/{gid} already exists"}
+    # A directory may already exist and hold anything that is not a game (a port imports its
+    # reference material first, an agent may have made docs/) - the skeleton fills what is
+    # missing and never overwrites. A directory that already carries a game.json or a source
+    # file is someone's game: refuse.
+    game_dir = p("games", gid)
+    if os.path.isdir(game_dir):
+        existing = {n for n in os.listdir(game_dir) if n.endswith(".c") or n == "game.json"}
+        if existing:
+            return {"error": f"games/{gid} already exists ({', '.join(sorted(existing))})"}
+    elif os.path.exists(game_dir):
+        return {"error": f"games/{gid} exists and is not a directory"}
     if os.path.isdir(p("games")):
         for entry in os.listdir(p("games")):
             other = read_game_json(entry) if os.path.isfile(game_json_path(entry)) else None
@@ -243,26 +255,36 @@ def create_game(a):
                 return {"error": f"id '{gid}' is already used by games/{entry}"}
 
     api = api_constants()
-    game_dir = p("games", gid)
-    os.makedirs(game_dir)
+    os.makedirs(game_dir, exist_ok=True)
     subs = {"__ID__": gid, "__NAME__": name.upper(), "__AUTHOR__": author,
             "__API_MAJOR__": str(api["major"]), "__API_MINOR__": str(api["minor"]),
             "__ACCENT_R__": str(accent[0]), "__ACCENT_G__": str(accent[1]),
             "__ACCENT_B__": str(accent[2])}
-    src = tatref.GAME_TEMPLATE_C
-    for k, v in subs.items():
-        src = src.replace(k, v)
-    with open(os.path.join(game_dir, f"{gid}.c"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(src)
-    js = tatref.GAME_JSON_TEMPLATE
-    for k, v in subs.items():
-        js = js.replace(k, v)
-    with open(os.path.join(game_dir, "game.json"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(js)
+    created = []
+    c_path = os.path.join(game_dir, f"{gid}.c")
+    if not os.path.exists(c_path):
+        src = tatref.GAME_TEMPLATE_C
+        for k, v in subs.items():
+            src = src.replace(k, v)
+        with open(c_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(src)
+        created.append(f"games/{gid}/{gid}.c")
+    json_path = os.path.join(game_dir, "game.json")
+    if not os.path.exists(json_path):
+        js = tatref.GAME_JSON_TEMPLATE
+        for k, v in subs.items():
+            js = js.replace(k, v)
+        with open(json_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(js)
+        created.append(f"games/{gid}/game.json")
 
-    icon_result = write_placeholder_icon(os.path.join(game_dir, "icon.png"), accent)
-    out = {"created": [f"games/{gid}/game.json", f"games/{gid}/{gid}.c", f"games/{gid}/icon.png"],
-           "icon": icon_result,
+    icon_path = os.path.join(game_dir, "icon.png")
+    icon_result = ({"path": icon_path.replace("\\", "/"), "kept": True}
+                   if os.path.exists(icon_path)
+                   else write_placeholder_icon(icon_path, accent))
+    if icon_result.get("kept"):
+        created.append(f"games/{gid}/icon.png (kept)")
+    out = {"created": created, "icon": icon_result,
            "next": [f"Edit games/{gid}/{gid}.c - the template is a working tilt game.",
                     f"Ask me to compile_game('{gid}') and screenshot it."]}
     if icon_result.get("error"):

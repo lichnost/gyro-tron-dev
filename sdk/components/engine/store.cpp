@@ -94,6 +94,13 @@ Store::Store(const char *name_space, Mode mode) : writing_(mode == Write)
         handle_ = h;
         return;
     }
+    // A read from a namespace that does not exist yet is every brand-new game's first
+    // save_get, not a fault: nothing has been stored, the defaults are the truth, and
+    // the first write creates the namespace.
+    if (!writing_ && e == ESP_ERR_NVS_NOT_FOUND) {
+        open_err_ = e;
+        return;
+    }
     open_err_ = e;
     // No room and not-started both keep every stored byte where it is; the store stays
     // shut rather than answering defaults as if nothing had been saved.

@@ -40,7 +40,7 @@ extern "C" {
 #define TAT_BLOB_SCRATCH (TAT_BLOB_MAX + 16)
 
 typedef struct tat_blob_store {
-    char dir[96];
+    char dir[192];   // a host checkout nests far deeper than the watch's /data
     uint32_t magic;
     uint16_t version;
     uint8_t *scratch;

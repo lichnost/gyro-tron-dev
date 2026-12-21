@@ -98,20 +98,22 @@ the render pass's API (paid; needs `PIXELLAB_TOKEN`). Each step is a `cli.py` co
 hood the CLI wraps the repo's own tools — `tools/emu/emu.py`, `tools/mktat.py`,
 `tools/hw_debug.py`, `tools/art/`, the manager app.
 
-## Requirements
+## Prerequisites
 
-- Python 3 with Pillow and numpy (the placeholder icon, the golden compare, and the
-  art route's tools); `pyserial` is optional (port diagnostics). No other packages.
-  The art route's paid pass also needs `PIXELLAB_TOKEN` in the environment, and its
-  local pass a running local image model - both only when art is produced; everything
-  else works without them.
-- A C++ compiler for the emulator (MSVC on Windows is found automatically, gcc/clang
-  elsewhere).
-- The xtensa toolchain (`~/.espressif` or `C:\Espressif\tools\xtensa-esp-elf`) only
-  for `.tat` packaging; everything else works without it.
-- Installing to a watch needs the watch over USB and one of: `dotnet` (the manager
-  app in `sdk/app/GyroTron.Manager` is run from source), `gyrotron-manager` on PATH,
-  or a `publish/` build of it in `sdk/app/GyroTron.Manager`.
+`setup.ps1` (Windows) / `setup.sh` (Unix) installs everything below that is missing
+and finishes with `selftest.py` as the readiness check — run it from the clone.
+What must be preinstalled, by step:
+
+| Step | Needs | Notes |
+|---|---|---|
+| everything | Python 3.8+ with `pillow` and `numpy` | the icon, the golden compare, the art tools; 3.12 is what the toolkit is tested on. `pyserial` is optional (port diagnostics) |
+| `compile`, `shot` | a C/C++ compiler | MinGW-w64 gcc (WinLibs) or clang preferred; MSVC also works and is found automatically — but it emits non-UTF-8 diagnostics on a Russian-locale Windows, which is one more reason gcc is the preferred one |
+| `build` (`.tat` packaging) | the xtensa toolchain | **optional** — nothing else needs it. Looked for in `C:\Espressif\tools\xtensa-esp-elf` or `~/.espressif` (ESP-IDF's Windows offline installer puts it there) |
+| `install`, `log`, `watch` | a watch over USB and one of `dotnet` SDK 8+ (the manager app is run from source), `gyrotron-manager` on PATH, or a `publish/` build beside it | **optional** until a real watch is the target |
+
+The art route's paid pass also needs `PIXELLAB_TOKEN` in the environment, and its
+local pass a running local image model - both only when art is produced; everything
+else works without them.
 
 The manager app is a GUI binary and prints nothing on its command line, so an install
 done through `dotnet run` reports only success or failure. What actually reached the

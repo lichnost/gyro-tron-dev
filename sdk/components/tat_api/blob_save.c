@@ -29,7 +29,7 @@ typedef struct {
 // saves root does not exist until the first game saves.
 static void mkdir_once(const char *path)
 {
-    char part[128];
+    char part[208];
     snprintf(part, sizeof(part), "%s", path);
     for (char *slash = strchr(part + 1, '/'); slash; slash = strchr(slash + 1, '/')) {
         *slash = 0;
@@ -117,7 +117,7 @@ static uint32_t file_crc(const uint8_t *data, uint16_t size)
 static tat_blob_err_t read_file(tat_blob_store_t *st, const char *key, header_t **head, uint8_t **payload,
                                 size_t *payload_len)
 {
-    char path[128];
+    char path[216];
     path_of(st, key, ".sav", path, sizeof(path));
     *head = NULL;
     *payload = NULL;
@@ -149,7 +149,7 @@ static bool stored_is_newer(const tat_blob_store_t *st, const header_t *h)
 
 static bool write_pending(tat_blob_store_t *st)
 {
-    char path[128], tmp[144];
+    char path[216], tmp[216];
     path_of(st, st->pending_key, ".sav", path, sizeof(path));
     path_of(st, st->pending_key, ".tmp", tmp, sizeof(tmp));
     // The folder may have gone with a storage format since the store was opened.

@@ -1,0 +1,135 @@
+# gyro-tron-dev - one-shot environment setup (Windows).
+#
+# Detects what the toolkit needs, installs what is missing, prints what cannot be
+# installed automatically, and finishes with selftest.py as the readiness check.
+# The twin for bash shells is setup.sh beside this file - same checks, same text.
+#
+#     powershell -NoProfile -File setup.ps1 [-Python <path>] [-SkipCompiler] [-CheckOnly]
+#
+# What is installed when missing: Python 3.8+ (winget, then choco, then the python.org
+# installer), Pillow + numpy + pyserial (pip), a C/C++ compiler (MSVC or gcc; winget,
+# then choco, then a WinLibs gcc zip). Xtensa (only .tat packaging needs it) and
+# dotnet (only installing to a watch needs it) are optional and printed by hand.
+param(
+    [string]$Python = "",
+    [switch]$SkipCompiler,
+    [switch]$CheckOnly
+)
+$ErrorActionPreference = "Stop"
+
+function Say($t) { Write-Host $t }
+function Have($cmd) { return [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
+
+# ---------------------------------------------------------------- python
+$pyArgs = @()
+if ($Python) {
+    $pyArgs = @($Python)
+} else {
+    foreach ($c in @("python", "python3")) {
+        if (Have $c) { $pyArgs = @($c); break }
+    }
+    if (-not $pyArgs -and (Have py)) { $pyArgs = @("py", "-3") }
+}
+$pyVer = ""
+if ($pyArgs) {
+    try {
+        $pyVer = (& $pyArgs[0] $pyArgs[1..($pyArgs.Count - 1)] -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null |
+                  Select-Object -Last 1).ToString().Trim()
+    } catch { $pyVer = "" }
+}
+if ($pyVer -and ([version]$pyVer -lt [version]"3.8")) {
+    Say "python $pyVer is too old (3.8+ needed) - installing a newer one"
+    $pyArgs = @()
+}
+if (-not $pyArgs) {
+    Say "python not found - installing Python 3.12"
+    if (Have winget) {
+        winget install -e --id Python.Python.3.12 --accept-source-agreements --accept-package-agreements --silent
+    } elseif (Have choco) {
+        choco install python312 -y --no-progress
+    } else {
+        Say "no winget, no choco - downloading the python.org installer"
+        $inst = Join-Path $env:TEMP "python-3.12.10-amd64.exe"
+        Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe" -OutFile $inst -UseBasicParsing
+        Start-Process -FilePath $inst -Wait -ArgumentList "/quiet","InstallAllUsers=0","PrependPath=1","Include_test=0"
+    }
+    foreach ($c in @("$env:LOCALAPPDATA\Programs\Python\Python312\python.exe", "python")) {
+        if ($c -like "*python.exe" -and (Test-Path $c)) { $pyArgs = @($c); break }
+        if ($c -eq "python" -and (Have python)) { $pyArgs = @("python"); break }
+    }
+    if (-not $pyArgs -and (Have py)) { $pyArgs = @("py", "-3") }
+    if (-not $pyArgs) { Say "python did not come up - install it by hand and re-run this script"; exit 1 }
+    $pyVer = (& $pyArgs[0] $pyArgs[1..($pyArgs.Count - 1)] -c "import sys; print('%d.%d' % sys.version_info[:2])" | Select-Object -Last 1).ToString().Trim()
+}
+Say "python $pyVer found ($($pyArgs -join ' '))"
+
+# ---------------------------------------------------------------- packages
+function PipCheck($mod) {
+    (& $pyArgs[0] $pyArgs[1..($pyArgs.Count - 1)] -c "import $mod" 2>$null)
+    return $LASTEXITCODE -eq 0
+}
+$need = @()
+if (-not (PipCheck "PIL") -or -not (PipCheck "numpy")) { $need += "pillow" ; $need += "numpy" }
+if (-not (PipCheck "serial")) { $need += "pyserial" }
+if ($need) {
+    Say "pip install $($need -join ' ')"
+    & $pyArgs[0] $pyArgs[1..($pyArgs.Count - 1)] -m pip install --quiet $need
+    if ($LASTEXITCODE -ne 0) { Say "pip install failed - install $($need -join ' ') by hand"; exit 1 }
+} else {
+    Say "pillow, numpy, pyserial already present"
+}
+
+# ---------------------------------------------------------------- compiler
+if (-not $SkipCompiler) {
+    $cc = ""
+    foreach ($c in @("gcc", "clang", "cl")) {
+        if (Have $c) { $cc = $c; break }
+    }
+    if ($cc) {
+        Say "$cc found ($((Get-Command $cc).Source)) - the emulator uses it on this machine"
+    } else {
+        Say "no C/C++ compiler - installing MinGW-w64 gcc (the emulator's preferred compiler)"
+        if (Have winget) {
+            winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT --accept-source-agreements --accept-package-agreements --silent
+        } elseif (Have choco) {
+            choco install mingw -y --no-progress
+        } else {
+            Say "no winget, no choco - downloading a WinLibs gcc (zip) from GitHub"
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/brechtsanders/winlibs_mingw/releases/latest"
+            $asset = $rel.assets | Where-Object { $_.name -match "x86_64-posix-seh.*ucrt.*\.zip$" } | Select-Object -First 1
+            if (-not $asset) { Say "could not pick a WinLibs asset - install gcc by hand and re-run"; exit 1 }
+            $zip = Join-Path $env:TEMP $asset.name
+            $dst = "C:\w64devkit"
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing
+            Expand-Archive -Path $zip -DestinationPath $dst -Force
+            $bin = Get-ChildItem -Path $dst -Recurse -Filter "gcc.exe" | Select-Object -First 1
+            if ($bin) {
+                Say "gcc extracted to $($bin.DirectoryName)"
+                $env:PATH += ";" + $bin.DirectoryName
+            }
+        }
+        if (Have gcc) { Say "gcc now available" }
+        else { Say "gcc still not on PATH - a new shell may be needed, or install it by hand"; exit 1 }
+    }
+}
+
+# ---------------------------------------------------------------- what is printed, not installed
+if (-not (Test-Path "C:\Espressif\tools\xtensa-esp-elf") -and -not (Test-Path "$env:USERPROFILE\.espressif\tools\xtensa-esp-elf")) {
+    Say ""
+    Say "xtensa toolchain not found (optional - only .tat packaging needs it):"
+    Say "  install ESP-IDF, or just the toolchain, into C:\Espressif\tools\xtensa-esp-elf"
+    Say "  (https://docs.espressif.com/projects/esp-idf - the Windows offline installer);"
+    Say "  compile/screenshot testing never needs it."
+}
+if (-not (Have dotnet)) {
+    Say ""
+    Say "dotnet not found (optional - only installing to a watch needs it):"
+    Say "  winget install Microsoft.DotNet.SDK.8, or skip - install via the manager GUI."
+}
+
+# ---------------------------------------------------------------- readiness
+if ($CheckOnly) { Say "check-only: done"; exit 0 }
+Say ""
+Say "running the self-test (the readiness check)..."
+& $pyArgs[0] $pyArgs[1..($pyArgs.Count - 1)] selftest.py
+exit $LASTEXITCODE

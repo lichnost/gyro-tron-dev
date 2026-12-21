@@ -400,10 +400,13 @@ int api_save_blob_get(const char *key, void *buf, int max)
 static void blob_open()
 {
     s.blob_scratch = static_cast<uint8_t *>(heap_caps_malloc(TAT_BLOB_SCRATCH, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    char dir[128];
-    snprintf(dir, sizeof(dir), "%s/%s", s_blob_root, s.game->id);
-    if (!tat_blob_init(&s.blob, dir, tat_blob_id_hash(s.game->id), s.package_version, s.blob_scratch))
-        ESP_LOGE(TAG, "%s: no folder and no buffer for blob saves; save_blob refuses everything", s.game->id);
+    char dir[192];
+    const int needed = snprintf(dir, sizeof(dir), "%s/%s", s_blob_root, s.game->id);
+    if (needed >= (int)sizeof(dir) ||
+        !tat_blob_init(&s.blob, dir, tat_blob_id_hash(s.game->id), s.package_version, s.blob_scratch))
+        ESP_LOGE(TAG, "%s: no folder and no buffer for blob saves (the saves path needs %d bytes); "
+                 "save_blob refuses everything",
+                 s.game->id, needed);
 }
 
 // Name -> where the bytes live, shared by asset() and the 1.9 streaming pair.
@@ -719,7 +722,7 @@ bool erase_blob_saves(const char *id)
                           *c == '_' || *c == '-';
         if (!good) return false;
     }
-    char dir[128];
+    char dir[192];
     snprintf(dir, sizeof(dir), "%s/%s", s_blob_root, id);
     if (DIR *d = opendir(dir)) {
         // One level: the folder holds `<key>.sav` and `<key>.tmp`, nothing deeper.

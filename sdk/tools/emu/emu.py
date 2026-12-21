@@ -308,10 +308,13 @@ def build(game, force=False, verbose=False, extra_defines=()):
             if r.returncode:
                 sys.exit(r.stdout + r.stderr)
             objs.append(o)
-        # The runtime statically: a gcc-built DLL draws its mingw runtime DLLs from
-        # whichever mingw64 is first on PATH, and a mismatch is a load failure, not
-        # a build result (the same reason tests/run.* link theirs statically).
-        r = subprocess.run([cxx, "-shared", *cov, "-static",
+        # The runtime statically, Windows only: a gcc-built DLL draws its mingw runtime
+        # DLLs from whichever mingw64 is first on PATH, and a mismatch is a load failure,
+        # not a build result (the same reason tests/run.* link theirs statically). On ELF
+        # -static cannot join -shared at all - crtbeginT.o is not position-independent -
+        # so the flag stays out of the Linux link.
+        win_static = ["-static"] if os.name == "nt" else []
+        r = subprocess.run([cxx, "-shared", *cov, *win_static,
                             "-o", lib, "-Wl,-Map," + lib + ".map"] + objs + ["-lm"],
                            capture_output=True, text=True, errors="replace")
     if r.returncode:

@@ -70,6 +70,8 @@ a built `sdk/build/<id>.tat` that passes `cli.py validate`.
 | `sdk/games/` | The reference game `echo` and every game an agent creates here |
 | `sdk/build/` | Emulator runs, screenshots and packed `.tat` files (gitignored) |
 | `sdk/docs/reference/GAME_API.md` | The game API design spec |
+| `sdk/docs/reference/GAME_QUALITY.md` | The quality bar: the conventions in one place, and how to run a scenario suite without the firmware's runner |
+| `sdk/docs/reference/GAME_BRIEF.md` | The per-game brief standard (`sdk/games/echo/docs/BRIEF.md` is the worked example) |
 | `cli.py` | The toolkit on the command line (see above) |
 | `toolkit.py`, `tatref.py` | What each command does, and the reference material it serves |
 | `selftest.py` | The self-test — the acceptance gate for a change (see CONTRIBUTING) |

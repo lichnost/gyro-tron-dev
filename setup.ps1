@@ -20,8 +20,15 @@ $ErrorActionPreference = "Stop"
 function Say($t) { Write-Host $t }
 function Have($cmd) { return [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
-# ---------------------------------------------------------------- python
+# The python command is one element (a path) or two ("py", "-3"); running it with more
+# of its own arguments has to survive both shapes.
 $pyArgs = @()
+function InvokePy {
+    if ($script:pyArgs.Count -gt 1) { & $script:pyArgs[0] $script:pyArgs[1] @args; return }
+    & $script:pyArgs[0] @args
+}
+
+# ---------------------------------------------------------------- python
 if ($Python) {
     $pyArgs = @($Python)
 } else {
@@ -33,7 +40,7 @@ if ($Python) {
 $pyVer = ""
 if ($pyArgs) {
     try {
-        $pyVer = (& $pyArgs[0] $pyArgs[1..($pyArgs.Count - 1)] -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null |
+        $pyVer = (InvokePy -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null |
                   Select-Object -Last 1).ToString().Trim()
     } catch { $pyVer = "" }
 }
@@ -59,21 +66,21 @@ if (-not $pyArgs) {
     }
     if (-not $pyArgs -and (Have py)) { $pyArgs = @("py", "-3") }
     if (-not $pyArgs) { Say "python did not come up - install it by hand and re-run this script"; exit 1 }
-    $pyVer = (& $pyArgs[0] $pyArgs[1..($pyArgs.Count - 1)] -c "import sys; print('%d.%d' % sys.version_info[:2])" | Select-Object -Last 1).ToString().Trim()
+    $pyVer = (InvokePy -c "import sys; print('%d.%d' % sys.version_info[:2])" | Select-Object -Last 1).ToString().Trim()
 }
 Say "python $pyVer found ($($pyArgs -join ' '))"
 
 # ---------------------------------------------------------------- packages
-function PipCheck($mod) {
-    (& $pyArgs[0] $pyArgs[1..($pyArgs.Count - 1)] -c "import $mod" 2>$null)
+function PyHas($mod) {
+    InvokePy -c "import $mod" 2>$null | Out-Null
     return $LASTEXITCODE -eq 0
 }
 $need = @()
-if (-not (PipCheck "PIL") -or -not (PipCheck "numpy")) { $need += "pillow" ; $need += "numpy" }
-if (-not (PipCheck "serial")) { $need += "pyserial" }
+if (-not (PyHas "PIL") -or -not (PyHas "numpy")) { $need += "pillow"; $need += "numpy" }
+if (-not (PyHas "serial")) { $need += "pyserial" }
 if ($need) {
     Say "pip install $($need -join ' ')"
-    & $pyArgs[0] $pyArgs[1..($pyArgs.Count - 1)] -m pip install --quiet $need
+    InvokePy -m pip install --quiet @need
     if ($LASTEXITCODE -ne 0) { Say "pip install failed - install $($need -join ' ') by hand"; exit 1 }
 } else {
     Say "pillow, numpy, pyserial already present"
@@ -131,5 +138,5 @@ if (-not (Have dotnet)) {
 if ($CheckOnly) { Say "check-only: done"; exit 0 }
 Say ""
 Say "running the self-test (the readiness check)..."
-& $pyArgs[0] $pyArgs[1..($pyArgs.Count - 1)] selftest.py
+InvokePy selftest.py
 exit $LASTEXITCODE

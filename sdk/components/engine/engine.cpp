@@ -213,6 +213,38 @@ void Engine::doShutDown()
     powerOff();
 }
 
+// The clock vault's marker lives in RTC memory, the one thing deep sleep keeps.
+RTC_DATA_ATTR static bool s_clock_vault;
+void clock_vault_arm() { s_clock_vault = true; }
+bool clock_vault_take()
+{
+    const bool armed = s_clock_vault;
+    s_clock_vault = false;
+    return armed;
+}
+
+// The battery floor: deep sleep with the power chip left on. The chip keeps its RTC
+// counter through deep sleep, and the board has no battery-backed clock of its own - so
+// this is the one way to spend the last percent of the battery on the time itself. A
+// power-off here (doShutDown) would throw the clock away. Nothing draws: the panel, touch
+// and the sensor are asleep (quiesce), and what is left running is the chip's own
+// few tens of µA. PWR boots the console into a plug-in notice (app_main), and every
+// kVaultPollS a seconds-long wake asks the power chip whether a cable has arrived. The
+// clock save (save_clock_) is the fallback for a battery that dies even in here; on any
+// wake the RTC counter already holds the right time.
+[[noreturn]] void Engine::enterClockVault()
+{
+    quiesce();
+    if (save_clock_) save_clock_();
+    clock_vault_arm();
+    rtc_gpio_pulldown_en(PIN_KEY_PWR);   // don't let a floating pin wake us
+    rtc_gpio_pullup_dis(PIN_KEY_PWR);
+    esp_sleep_enable_ext1_wakeup_io(1ULL << PIN_KEY_PWR, ESP_EXT1_WAKEUP_ANY_HIGH);
+    esp_sleep_enable_timer_wakeup(uint64_t(kVaultPollS) * 1000000ULL);
+    ESP_LOGI(TAG, "clock vault: sleeping with the clock running; power check every %d s", kVaultPollS);
+    esp_deep_sleep_start();
+}
+
 void Engine::doSleep(bool keep_frame)
 {
     ESP_LOGI(TAG, "sleep");
@@ -437,12 +469,11 @@ void Engine::loop()
         stepBattery(t0);
         setLowBattery(!battery_fed_ && battery_pct_ <= kBatteryLowPct);
         // At the floor the cell is about to go under the voltage the chip needs to write
-        // a snapshot, let alone boot. Keep what was running exactly as the deep-sleep
-        // path does, then let the power chip let go - before the brownout does it.
+        // a snapshot, let alone boot. Go into the clock vault - deep sleep that keeps the
+        // time running and wakes on PWR or a cable - before the brownout does it.
         if (!battery_fed_ && battery_pct_ >= 0 && battery_pct_ <= kBatteryOffPct) {
-            ESP_LOGW(TAG, "battery at %d%%, switching off", battery_pct_);
-            if (hibernate_ && !hibernate_()) ESP_LOGW(TAG, "nothing snapshotted before power off");
-            doShutDown();
+            ESP_LOGW(TAG, "battery at %d%%, entering the clock vault", battery_pct_);
+            enterClockVault();
         }
         if (auto_off_s_ > 0) {
             const int64_t idle = t0 - last_activity_us_;

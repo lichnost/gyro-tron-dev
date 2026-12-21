@@ -168,6 +168,10 @@ public:
         before_sleep_ = std::move(before);
         after_wake_ = std::move(after);
     }
+    // Called once on the way into the clock vault, after the peripherals are asleep: the
+    // console's chance to save what only a running chip can save (the system clock, to
+    // NVS) while there is still power to write with.
+    void setClockSaveHook(std::function<void()> hook) { save_clock_ = std::move(hook); }
     // Called just before deep sleep (auto-off, or the light-sleep stage timing out), on the
     // game task, after the app's leave(): the console's chance to snapshot what was running
     // so a PWR press later can come back to it. Nothing is kept if it returns false.
@@ -181,8 +185,11 @@ public:
     int batteryPercent() const { return battery_pct_; }
     // Warn (dim, and a line over whatever is on screen) at or below this, on battery only.
     static constexpr int kBatteryLowPct = 15;
-    // Snapshot what is running and switch off at the power chip at or below this.
+    // At or below this, on battery, enter the clock vault (enterClockVault).
     static constexpr int kBatteryOffPct = 5;
+    // The clock vault's cable check: how often it wakes to ask the power chip whether a
+    // cable has arrived, and how long a PWR wake waits for one before going back under.
+    static constexpr int kVaultPollS = 1800, kVaultGraceS = 15;
     // What is on screen right now. Null only before run().
     Game *active() const { return game_; }
 
@@ -333,6 +340,7 @@ private:
     void quiesce();
     [[noreturn]] void powerOff();
     [[noreturn]] void doShutDown();
+    [[noreturn]] void enterClockVault();
     bool sawActivity() const;
 
     void applyInjected(int64_t now);
@@ -382,9 +390,16 @@ private:
     int64_t last_frame_us_ = 0;
     std::function<void()> before_sleep_, after_wake_;
     std::function<bool()> hibernate_;
+    std::function<void()> save_clock_;
     std::function<bool()> keep_awake_, busy_;
     std::function<bool()> raise_wake_;
     uint32_t frame_ = 0;
 };
+
+// The clock vault's marker, in RTC memory: the engine arms it on the way down
+// (enterClockVault), and app_main reads - and clears - it at every boot, to tell a
+// vault wake from any other. RTC memory is the one thing deep sleep keeps.
+void clock_vault_arm();
+bool clock_vault_take();
 
 }  // namespace wc

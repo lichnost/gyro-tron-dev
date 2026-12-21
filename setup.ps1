@@ -72,7 +72,9 @@ Say "python $pyVer found ($($pyArgs -join ' '))"
 
 # ---------------------------------------------------------------- packages
 function PyHas($mod) {
-    InvokePy -c "import $mod" 2>$null | Out-Null
+    # 2>&1 into a sink: a module's absence prints a traceback, and under
+    # ErrorActionPreference=Stop a native stderr line would kill the script.
+    $null = InvokePy -c "import $mod" 2>&1
     return $LASTEXITCODE -eq 0
 }
 $need = @()
@@ -80,7 +82,7 @@ if (-not (PyHas "PIL") -or -not (PyHas "numpy")) { $need += "pillow"; $need += "
 if (-not (PyHas "serial")) { $need += "pyserial" }
 if ($need) {
     Say "pip install $($need -join ' ')"
-    InvokePy -m pip install --quiet @need
+    $null = InvokePy -m pip install --quiet @need 2>&1
     if ($LASTEXITCODE -ne 0) { Say "pip install failed - install $($need -join ' ') by hand"; exit 1 }
 } else {
     Say "pillow, numpy, pyserial already present"

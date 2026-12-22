@@ -81,7 +81,7 @@ def build_parser():
     p.add_argument("--seconds", type=float, default=20, help="how long --serial listens")
 
     p = sub.add_parser("art", help="one of the art route's tools (tools/art/), run as it is")
-    p.add_argument("tool", nargs="?", help="validate, finish, mkpalette, review, downscale, passlog")
+    p.add_argument("tool", nargs="?", help="finish, icon, mkpalette, review, downscale, passlog")
     p.add_argument("args", nargs=argparse.REMAINDER, metavar="...",
                    help="the tool's own arguments; paths are relative to the root")
 

@@ -20,7 +20,7 @@ git clone https://github.com/lichnost/gyro-tron-dev.git
 ```
 
 **As a plugin** (ZCode and other plugin-capable agents): install the clone as a plugin
-and you get the eight skills — each one teaches the workflow and names the `cli.py`
+and you get the ten skills — each one teaches the workflow and names the `cli.py`
 command for its step, so nothing is loaded into the model's context until the skill is
 opened.
 
@@ -44,7 +44,7 @@ to the root it works on.
 | `install <path>` | validate + install to a connected watch |
 | `log [--port P]` | the tail of a connected watch's log over USB |
 | `watch [--port P]` | drive the watch: `--game`, `--script`, `--shot`, `--rescan`, `--reboot`, `--serial` |
-| `art <tool> ...` | one of the art route's tools under `tools/art/` (`finish`, `mkpalette`, `review`, `downscale`, `passlog`), run as it is; paths are relative to the root |
+| `art <tool> ...` | one of the art route's tools under `tools/art/` (`finish`, `icon`, `mkpalette`, `review`, `downscale`, `passlog`), run as it is; paths are relative to the root |
 | `constraints` | print the platform's hard-rules digest |
 
 The CLI finds the root the way every tool here does: walking up from the working

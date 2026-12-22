@@ -171,6 +171,33 @@ def find_msvc():
     return cl, env
 
 
+def find_gcc():
+    """A gcc/g++ on PATH, or in the folders the setup script installs into (a freshly
+    set up machine may not have picked the new PATH up yet). Same shape as the
+    xtensa locator: key on the compiler file itself, not on the folder's name."""
+    cxx = shutil.which("g++") or shutil.which("clang++")
+    cc = shutil.which("gcc") or shutil.which("clang")
+    if cxx and cc:
+        return cxx, cc
+    roots = [r"C:\w64devkit", r"C:\MinGW", r"C:\WinLibs", r"C:\msys64"]
+    home = os.path.expanduser("~")
+    roots += [os.path.join(home, d) for d in ("w64devkit", "MinGW", "WinLibs")]
+    roots += glob.glob(r"C:\w64devkit*") + glob.glob(os.path.join(home, "w64devkit*"))
+    for root in roots:
+        if not os.path.isdir(root):
+            continue
+        for dirpath, dirnames, files in os.walk(root):
+            if os.path.basename(dirpath) in ("bin", "x64"):
+                names = set(os.listdir(dirpath))
+                gxx = next((os.path.join(dirpath, n) for n in sorted(names) if n.startswith(("g++.exe", "clang++.exe"))), None)
+                gcc = next((os.path.join(dirpath, n) for n in sorted(names) if n.startswith(("gcc.exe", "clang.exe"))), None)
+                if gxx and gcc:
+                    return gxx, gcc
+            if dirpath.count(os.sep) - root.count(os.sep) > 4:
+                dirnames[:] = []
+    return (None, None)
+
+
 def library_path(game, defines=()):
     ext = ".dll" if os.name == "nt" else ".dylib" if sys.platform == "darwin" else ".so"
     # A build with test switches is a different library: it must not be mistaken for
@@ -283,8 +310,7 @@ def build(game, force=False, verbose=False, extra_defines=()):
                                ["/link", "/MAP", "/MAPINFO:EXPORTS"],
                                env=env, capture_output=True, text=True, cwd=work, errors="replace")
     else:
-        cxx = shutil.which("g++") or shutil.which("clang++")
-        cc = shutil.which("gcc") or shutil.which("clang")
+        cxx, cc = find_gcc()
         if not cxx or not cc:
             sys.exit("no C++ compiler found: install gcc or clang (or the MSVC build tools on Windows)")
         # EMU_COVERAGE=1 instruments the build for the coverage run: same line table

@@ -4,16 +4,24 @@
 # installed automatically, and finishes with selftest.py as the readiness check.
 # The twin for bash shells is setup.sh beside this file - same checks, same text.
 #
-#     powershell -NoProfile -File setup.ps1 [-Python <path>] [-SkipCompiler] [-CheckOnly]
+#     powershell -NoProfile -File setup.ps1 [-Python <path>] [-SkipCompiler] [-CheckOnly] [-Offline <dir>]
 #
 # What is installed when missing: Python 3.8+ (winget, then choco, then the python.org
 # installer), Pillow + numpy + pyserial (pip), a C/C++ compiler (MSVC or gcc; winget,
 # then choco, then a WinLibs gcc zip). Xtensa (only .tat packaging needs it) and
 # dotnet (only installing to a watch needs it) are optional and printed by hand.
+#
+# -Offline <dir> points at a folder of staged public archives and makes the script use
+# them before any network: a python.org installer exe, wheel files for pip
+# (--no-index --find-links), and a compiler zip or exe (extracted, and the compiler's
+# bin folder is added to the user PATH so it survives new shells). This is the way to
+# set a machine up where the network is slow or metered: stage the files on any
+# connected machine, carry the folder over, run with -Offline.
 param(
     [string]$Python = "",
     [switch]$SkipCompiler,
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [string]$Offline = ""
 )
 $ErrorActionPreference = "Stop"
 
@@ -58,7 +66,12 @@ if ($pyVer -and ([version]$pyVer -lt [version]"3.8")) {
 }
 if (-not $pyArgs) {
     Say "python not found - installing Python 3.12"
-    if (Have winget) {
+    $staged = if ($Offline) { Get-ChildItem -Path $Offline -Filter "python-3.*-amd64.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 } else { $null }
+    if ($staged) {
+        Say "using the staged installer: $($staged.Name)"
+        $inst = $staged.FullName
+        Start-Process -FilePath $inst -Wait -ArgumentList "/quiet","InstallAllUsers=0","PrependPath=1","Include_test=0"
+    } elseif (Have winget) {
         winget install -e --id Python.Python.3.12 --accept-source-agreements --accept-package-agreements --silent
     } elseif (Have choco) {
         choco install python312 -y --no-progress
@@ -90,7 +103,13 @@ if (-not (PyHas "PIL") -or -not (PyHas "numpy")) { $need += "pillow"; $need += "
 if (-not (PyHas "serial")) { $need += "pyserial" }
 if ($need) {
     Say "pip install $($need -join ' ')"
-    $null = InvokePy -m pip install --quiet @need 2>&1
+    $wheels = if ($Offline) { Get-ChildItem -Path $Offline -Filter "*.whl" -ErrorAction SilentlyContinue } else { $null }
+    if ($wheels) {
+        Say "using the staged wheels: $($wheels.Name -join ', ')"
+        $null = InvokePy -m pip install --quiet --no-index --find-links $Offline @need 2>&1
+    } else {
+        $null = InvokePy -m pip install --quiet @need 2>&1
+    }
     if ($LASTEXITCODE -ne 0) { Say "pip install failed - install $($need -join ' ') by hand"; exit 1 }
 } else {
     Say "pillow, numpy, pyserial already present"
@@ -106,7 +125,21 @@ if (-not $SkipCompiler) {
         Say "$cc found ($((Get-Command $cc).Source)) - the emulator uses it on this machine"
     } else {
         Say "no C/C++ compiler - installing MinGW-w64 gcc (the emulator's preferred compiler)"
-        if (Have winget) {
+        $dst = "C:\w64devkit"
+        $staged = $null
+        if ($Offline) {
+            $staged = Get-ChildItem -Path $Offline -ErrorAction SilentlyContinue |
+                      Where-Object { $_.Name -match "winlibs.*\.zip$|w64devkit.*\.exe$" } | Select-Object -First 1
+        }
+        if ($staged) {
+            Say "using the staged compiler archive: $($staged.Name)"
+            if ($staged.Name -match "\.zip$") {
+                Expand-Archive -Path $staged.FullName -DestinationPath $dst -Force
+            } else {
+                # a w64devkit self-extracting archive: -o aims it, -y answers its one prompt
+                Start-Process -FilePath $staged.FullName -Wait -ArgumentList "-o$dst","-y"
+            }
+        } elseif (Have winget) {
             winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT --accept-source-agreements --accept-package-agreements --silent
         } elseif (Have choco) {
             choco install mingw -y --no-progress
@@ -116,13 +149,22 @@ if (-not $SkipCompiler) {
             $asset = $rel.assets | Where-Object { $_.name -match "x86_64-posix-seh.*ucrt.*\.zip$" } | Select-Object -First 1
             if (-not $asset) { Say "could not pick a WinLibs asset - install gcc by hand and re-run"; exit 1 }
             $zip = Join-Path $env:TEMP $asset.name
-            $dst = "C:\w64devkit"
             Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing
             Expand-Archive -Path $zip -DestinationPath $dst -Force
-            $bin = Get-ChildItem -Path $dst -Recurse -Filter "gcc.exe" | Select-Object -First 1
-            if ($bin) {
-                Say "gcc extracted to $($bin.DirectoryName)"
-                $env:PATH += ";" + $bin.DirectoryName
+        }
+        # A zip-installed gcc never reaches the PATH by itself, and the session's PATH
+        # dies with this shell - persist it on the user PATH, or the toolkit loses the
+        # compiler the moment this script is over.
+        $bin = Get-ChildItem -Path $dst, "$env:LOCALAPPDATA\Microsoft\WinGet\Packages", "C:\ProgramData\chocolatey", "C:\Program Files\mingw-w64", "C:\msys64" -Recurse -Filter "gcc.exe" -ErrorAction SilentlyContinue |
+               Select-Object -First 1
+        if ($bin) {
+            $bindir = $bin.DirectoryName
+            Say "gcc at $bindir"
+            $env:PATH += ";" + $bindir
+            $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+            if (($userPath -split ";") -notcontains $bindir) {
+                [Environment]::SetEnvironmentVariable("Path", "$userPath;$bindir", "User")
+                Say "added to the user PATH (new shells pick it up)"
             }
         }
         if (Have gcc) { Say "gcc now available" }

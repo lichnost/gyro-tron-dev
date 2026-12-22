@@ -65,8 +65,10 @@ struct Host {
 Host s;
 
 // The watch keeps blob saves beside the packages; the emulator points this at its own tree
-// before any game begins. `<root>/<game id>/<key>.sav`.
-static const char *s_blob_root = STORAGE_ROOT "/Saves";
+// before any game begins. `<root>/<game id>/<key>.sav`. Kept by value: the emulator hands
+// over the c_str() of a temporary it builds on the fly, and a stored pointer would read
+// freed heap.
+static char s_blob_root[192] = STORAGE_ROOT "/Saves";
 
 // ---- the api, function by function
 
@@ -710,7 +712,11 @@ bool HostedGame::loadState(const void *buf, size_t len)
 
 void api_set_evict_hook(void (*fn)(void)) { s_evict = fn; }
 
-void set_blob_saves_root(const char *root) { s_blob_root = root; }
+void set_blob_saves_root(const char *root)
+{
+    if (!root) return;
+    snprintf(s_blob_root, sizeof(s_blob_root), "%s", root);
+}
 
 // The id is whatever the caller read off a package, so it gets the same restriction a
 // blob key has: a name that cannot reach outside the saves folder.

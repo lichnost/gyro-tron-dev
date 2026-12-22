@@ -104,6 +104,14 @@ hood the CLI wraps the repo's own tools — `tools/emu/emu.py`, `tools/mktat.py`
 
 `setup.ps1` (Windows) / `setup.sh` (Unix) installs everything below that is missing
 and finishes with `selftest.py` as the readiness check — run it from the clone.
+Both accept `--offline <dir>` (`-Offline` on Windows): a folder of staged public
+archives — a python.org installer exe, `*.whl` files, a `winlibs*.zip` or a
+`w64devkit*.exe` — that the script uses before any network. This is the way to set a
+machine up where the network is slow or metered (a fresh Windows container or VM is
+one); on Unix, python and the compiler come from the distro's repositories and still
+need the network. A compiler extracted from an archive is added to the user PATH, and
+the emulator also finds gcc in the folders this script installs into, so a new shell
+is not required.
 What must be preinstalled, by step:
 
 | Step | Needs | Notes |

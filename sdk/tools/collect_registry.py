@@ -2,7 +2,7 @@
 
     python collect_registry.py <registry-dir> <staging-out> [--mktat PATH] [--work DIR]
 
-The registry directory holds one JSON file per game (this is `gyro-tron-games`'
+The registry directory holds one JSON file per game (this is `gyro-tron-game-catalog`'
 `registry/`; the same file shape its PR review approves):
 
     {

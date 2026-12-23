@@ -68,8 +68,9 @@ private:
         int16_t pad;
     };
     Shadow *shadow_ = nullptr;   // Gfx::H rows, PSRAM: the object itself is internal RAM
-    // Written by the display task when a transfer fails, read by present() on the game
-    // core: no lock, one direction each way, and a missed frame is only sent again.
+    // Written by the display task (false when a transfer fails, true when one lands),
+    // read by present()/presentBands() on the game core: no lock, one direction each
+    // way, and a missed frame is only sent again.
     volatile bool shadow_fresh_ = false;
 
     PresentStats stats_;

@@ -729,7 +729,8 @@ bool erase_blob_saves(const char *id)
         if (!good) return false;
     }
     char dir[192];
-    snprintf(dir, sizeof(dir), "%s/%s", s_blob_root, id);
+    const int needed = snprintf(dir, sizeof(dir), "%s/%s", s_blob_root, id);
+    if (needed >= (int)sizeof(dir)) return false;
     if (DIR *d = opendir(dir)) {
         // One level: the folder holds `<key>.sav` and `<key>.tmp`, nothing deeper.
         while (struct dirent *e = readdir(d)) {

@@ -23,10 +23,6 @@ esp_err_t display_init(uint32_t pclk_hz);
 // Write a w*h rectangle; returns only once every byte is on the wire. x/w must be even-aligned (panel requirement).
 // `px` must be DMA-capable internal memory for zero-copy transfer.
 esp_err_t display_write(int x, int y, int w, int h, const uint16_t *px);
-// Full-screen streaming: the window is set once (first = true) and every later
-// chunk continues where the last one ended, so there's no per-chunk addressing.
-// Chunks must be whole rows of LCD_W pixels, top to bottom.
-esp_err_t display_stream(const uint16_t *px, int pixels, bool first);
 void      display_set_brightness(uint8_t level);      // 0..255
 // Panel sleep: blank + sleep-in; waking restores the last brightness.
 void      display_sleep(bool sleep);

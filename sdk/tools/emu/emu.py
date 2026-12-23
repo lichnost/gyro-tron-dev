@@ -65,7 +65,31 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+
+
+def _find_root():
+    """The firmware tree built against. GYROTRON_ROOT wins, then the tree above the
+    working directory; only when the caller is outside any tree does this emulator's
+    own clone serve. The marker is the same one toolkit.py uses. A copy of this file
+    inside the dev plugin must not pin ROOT to the plugin's directory - the tree the
+    script runs in owns games/<id> and build/, and a relative shot path from the
+    script belongs there, not beside the plugin."""
+    root = os.environ.get("GYROTRON_ROOT")
+    if root and os.path.isfile(os.path.join(root, "tools", "mktat.py")):
+        return os.path.abspath(root)
+    d = os.getcwd()
+    for _ in range(8):
+        if os.path.isfile(os.path.join(d, "tools", "mktat.py")) and \
+           os.path.isfile(os.path.join(d, "components", "tat_api", "include", "tat", "tat_api.h")):
+            return d
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+    return os.path.abspath(os.path.join(HERE, "..", ".."))
+
+
+ROOT = _find_root()
 OUT = os.path.join(ROOT, "build", "emu")
 SCREEN = 466
 BTN_B = 2

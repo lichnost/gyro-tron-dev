@@ -19,7 +19,7 @@ namespace wc {
 static const char *TAG = "present";
 
 namespace {
-enum : uint8_t { FRAME_START = 1, STREAM = 2, FULL_FRAME = 4 };
+enum : uint8_t { FRAME_START = 1, FULL_FRAME = 2 };
 struct Item {
     Color *px;
     int16_t x, y, w, h;
@@ -226,6 +226,10 @@ void Presenter::present(Gfx &gfx, bool overlay)
 void Presenter::presentBands(const BandFill &fill)
 {
     const int64_t t0 = esp_timer_get_time();
+    // Same rule as present(): after a failed transfer the shadow names rows the panel
+    // never took, so the next frame must be diffed against "nothing sent" or the gap
+    // stays until the pixels happen to change.
+    if (!shadow_fresh_) invalidate();
     xSemaphoreTake(static_cast<SemaphoreHandle_t>(idle_sem_), portMAX_DELAY);
     stats_.last_wait_us = uint32_t(esp_timer_get_time() - t0);
     stats_.last_bytes = 0;
@@ -239,10 +243,12 @@ void Presenter::presentBands(const BandFill &fill)
     // trimming relies on (see emitRect).
     const int rows_max = std::max(2, (buf_pixels_ / Gfx::W) & ~2);
     bool first = true;
-    // Streaming continues the panel's write cursor, so it only works while every
-    // chunk since the top of the frame went out whole; the first skipped or trimmed
-    // chunk ends it and the rest of the frame is addressed one rectangle at a time.
-    bool streaming = true;
+    // Every chunk is addressed as its own rectangle: the bands are not all one
+    // width, and a panel write cursor only walks a rectangle as wide as its window,
+    // so a narrow band continued into a full-width window would lay its rows down
+    // sheared. `whole` tracks whether every chunk so far covered its full rows,
+    // top to bottom - what the frame start below assumes about the scan position.
+    bool whole = true;
     for (int y = 0; y < Gfx::H; y += rows_max) {
         const int rows = std::min(rows_max, Gfx::H - y);
         int x0 = Gfx::W, x1 = 0;
@@ -277,19 +283,19 @@ void Presenter::presentBands(const BandFill &fill)
         if (b < 0) {
             stats_.saved_bytes += w * rows * 2;
             xQueueSend(FREE_Q, &it, 0);
-            streaming = false;
+            whole = false;
             continue;
         }
         if (a & 1) a--;
         if (!(b & 1) && b + 1 < rows) b++;
-        if (a > 0) streaming = false;
-        if (b + 1 < rows) streaming = false;
+        if (a > 0) whole = false;
+        if (b + 1 < rows) whole = false;
         if (a > 0) std::memmove(it->px, it->px + a * w, size_t(b - a + 1) * w * sizeof(Color));
         it->x = int16_t(x0);
         it->y = int16_t(y + a);
         it->w = int16_t(w);
         it->h = int16_t(b - a + 1);
-        it->flags = uint8_t((streaming ? STREAM | FULL_FRAME : 0) | (first ? FRAME_START : 0));
+        it->flags = uint8_t((whole ? FULL_FRAME : 0) | (first ? FRAME_START : 0));
         first = false;
         xQueueSend(WORK_Q, &it, portMAX_DELAY);
         stats_.last_bytes += it->w * it->h * 2;
@@ -358,9 +364,7 @@ void Presenter::taskLoop()
             frame_t0 = esp_timer_get_time();
             xSemaphoreGive(static_cast<SemaphoreHandle_t>(idle_sem_));   // let the game queue the next one
         }
-        esp_err_t err;
-        if (it->flags & STREAM) err = display_stream(it->px, it->w * it->h, it->flags & FRAME_START);
-        else err = display_write(it->x, it->y, it->w, it->h, it->px);
+        const esp_err_t err = display_write(it->x, it->y, it->w, it->h, it->px);
         if (err != ESP_OK)
             // The panel missed a transfer - a flake or the beginning of a wedge. Visible in
             // the monitor and /log, and the count below shows whether it is chronic. The
@@ -370,6 +374,8 @@ void Presenter::taskLoop()
             ESP_LOGE(TAG, "display transfer failed: %s (band %d,%d %dx%d, frame #%u)", esp_err_to_name(err),
                      it->x, it->y, it->w, it->h, unsigned(stats_.frames));
             shadow_fresh_ = false;
+        } else {
+            shadow_fresh_ = true;
         }
         xQueueSend(FREE_Q, &it, portMAX_DELAY);
     }

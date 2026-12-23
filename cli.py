@@ -7,9 +7,9 @@ one JSON result printed to stdout. The implementations live in toolkit.py beside
 so each step exists in exactly one place.
 
 The root is found the same way every tool here finds it: walking up from the working
-directory (marker: tools/mktat.py plus components/tat_api), GYROTRON_ROOT wins, and
-with no firmware tree above, this clone's sdk/ is the root. All paths are relative to
-that root.
+directory, then from this plugin's own location (marker: tools/mktat.py plus
+components/tat_api), GYROTRON_ROOT wins, and with no firmware tree anywhere above,
+this clone's sdk/ is the root. All paths are relative to that root.
 """
 
 import argparse

@@ -6,11 +6,11 @@ manager/tatlink install path and the .tat validator. Standard library only; Pill
 is needed just for the placeholder icon create_game generates. The art route's tools
 are the scripts under tools/art/, run as they are by art_tool().
 
-The repo root is found by walking up from the working directory (marker:
-tools/mktat.py plus components/tat_api), or set GYROTRON_ROOT to point at the clone
-directly. When no root is above, this plugin's own sdk/ is the root: the standalone
-install carries the whole toolchain with it. All paths the commands take and return
-are relative to the root.
+The repo root is found by walking up from the working directory, then from this
+plugin's own location (marker: tools/mktat.py plus components/tat_api), or set
+GYROTRON_ROOT to point at the clone directly. When no root is above either, this
+plugin's own sdk/ is the root: the standalone install carries the whole toolchain
+with it. All paths the commands take and return are relative to the root.
 """
 
 import json
@@ -31,23 +31,26 @@ EMU_SPECIAL = ("@boot", "@power", "@hold", "@home", "@update")
 # ---------------------------------------------------------------- the repo root
 
 def find_root():
-    """The clone we work on. Env wins; otherwise walk up from the working directory.
-    Last resort: this plugin repo's own sdk/ - the standalone install (no firmware
-    clone anywhere above) keeps working no matter where the agent's cwd is."""
+    """The clone we work on. Env wins; then walk up from the working directory, and
+    when that leads nowhere, from this plugin's own location - a checkout inside a
+    firmware clone (the submodule) works whatever the agent's cwd is. Last resort:
+    this plugin repo's own sdk/ - the standalone install (no firmware clone anywhere
+    above) keeps working no matter where the agent's cwd is."""
     global ROOT
     if ROOT and os.path.isfile(os.path.join(ROOT, "tools", "mktat.py")):
         return ROOT
     ROOT = ""
-    d = os.getcwd()
-    for _ in range(8):
-        if os.path.isfile(os.path.join(d, "tools", "mktat.py")) and \
-           os.path.isfile(os.path.join(d, "components", "tat_api", "include", "tat", "tat_api.h")):
-            ROOT = d
-            return ROOT
-        parent = os.path.dirname(d)
-        if parent == d:
-            break
-        d = parent
+    for start in (os.getcwd(), os.path.dirname(os.path.abspath(__file__))):
+        d = start
+        for _ in range(8):
+            if os.path.isfile(os.path.join(d, "tools", "mktat.py")) and \
+               os.path.isfile(os.path.join(d, "components", "tat_api", "include", "tat", "tat_api.h")):
+                ROOT = d
+                return ROOT
+            parent = os.path.dirname(d)
+            if parent == d:
+                break
+            d = parent
     sdk = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sdk")
     if os.path.isfile(os.path.join(sdk, "tools", "mktat.py")):
         ROOT = sdk

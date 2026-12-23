@@ -37,7 +37,29 @@ import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+
+
+def _find_root():
+    """The firmware tree the catalog is built against. GYROTRON_ROOT wins, then the
+    tree above the working directory; only when the caller is outside any tree does
+    this script's own clone serve - the same order emu.py uses. A copy of this file
+    inside the dev plugin must not pin the output directory to the plugin."""
+    root = os.environ.get("GYROTRON_ROOT")
+    if root and os.path.isfile(os.path.join(root, "tools", "mktat.py")):
+        return os.path.abspath(root)
+    d = os.getcwd()
+    for _ in range(8):
+        if os.path.isfile(os.path.join(d, "tools", "mktat.py")) and \
+           os.path.isfile(os.path.join(d, "components", "tat_api", "include", "tat", "tat_api.h")):
+            return d
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+    return os.path.dirname(os.path.dirname(HERE))
+
+
+ROOT = _find_root()
 
 sys.path.insert(0, HERE)
 import tatpkg  # noqa: E402  the shared container parse/sign module

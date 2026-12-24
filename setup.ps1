@@ -182,8 +182,33 @@ if (-not (Test-Path "C:\Espressif\tools\xtensa-esp-elf") -and -not (Test-Path "$
 }
 if (-not (Have dotnet)) {
     Say ""
-    Say "dotnet not found (optional - only installing to a watch needs it):"
+    Say "dotnet not found (optional - only publishing the manager needs it):"
     Say "  winget install Microsoft.DotNet.SDK.8, or skip - install via the manager GUI."
+}
+
+# ---------------------------------------------------------------- the manager, published once
+# cli.py install runs gyrotron-manager from the user tools folder (or PATH) - never
+# `dotnet run` against the sdk's copy, which would compile bin/ and obj/ into the
+# read-only plugin.
+$Tools = Join-Path $env:USERPROFILE ".gyro-tron-dev\tools"
+if ((Test-Path "sdk\app\GyroTron.Manager") -and (Have dotnet) -and
+    -not (Test-Path (Join-Path $Tools "gyrotron-manager.exe"))) {
+    Say ""
+    Say "publishing gyrotron-manager to $Tools (dotnet found)"
+    New-Item -ItemType Directory -Force -Path $Tools | Out-Null
+    # The apphost shim needs a runtime identifier; --self-contained false keeps it small.
+    $pub = dotnet publish sdk\app\GyroTron.Manager -c Release -r win-x64 --self-contained false -o $Tools
+    if ($LASTEXITCODE -eq 0 -and (Test-Path (Join-Path $Tools "gyrotron-manager.exe"))) {
+        Say "  published (win-x64)"
+        $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+        if ((";$userPath;" -notlike "*;$Tools;*")) {
+            [Environment]::SetEnvironmentVariable("Path", "$userPath;$Tools", "User")
+            $env:PATH += ";" + $Tools
+            Say "  added to the user PATH (new shells pick it up)"
+        }
+    } else {
+        Say "  publish failed - cli.py install prints how to do it by hand"
+    }
 }
 
 # ---------------------------------------------------------------- readiness

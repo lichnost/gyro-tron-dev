@@ -12,34 +12,38 @@ the docs).
   not by an agent. It is exported from the firmware repository; a hand edit is
   silently overwritten by the next export and hides the real fix. If something in
   `sdk/` looks wrong, say so in the report instead of patching it.
+- The plugin is **read-only, all of it**: the `sdk/` snapshot above, and this plugin
+  code too (the host runs a cached copy of it — a write there lands in a versioned
+  cache directory). A game being developed lives in its own project: run
+  `python cli.py init` in the repository that holds the work (or the firmware tree,
+  where the two roots coincide), and the game folders and `build/` stay there.
+  Nothing is copied into the plugin or its `sdk/`, ever.
 - `cli.py`, `toolkit.py`, `tatref.py` and `skills/` are the editable code — the SKILL.md
   files, plus the design skill's `assets/` templates and `references/` guides and the
   pixellab skills' `pixlab.py`; `cli.py` is the tool surface, `toolkit.py` is what each
   command does, `tatref.py` holds the game template and the constraint digest — a step
   exists in exactly one place. The self-test is the acceptance gate: `python
-  selftest.py` after any change there.
-- Everything disposable goes under `sdk/build/` (gitignored): emulator runs,
-  screenshots, packed `.tat` files, a scratch game being debugged, throwaway scripts in
-  their own `sdk/build/<name>/` directory. Games created by agents live in
-  `sdk/games/<id>/` — that tree is writable by design. The root is `sdk/`, so the
-  `games/<id>` and `build/<id>.tat` paths the tools take and return are inside it.
+  selftest.py` after any change there. It runs in a temporary project directory and
+  must leave nothing behind.
 
 ## What you can run here
 
-- `python selftest.py` — golden compare, export-list parse, doc-drift check, and the
-  CLI end to end (a scratch game through `cli.py new`, `list`, `constraints`, and the
-  art tools through `cli.py art`). Needs Pillow + numpy in the active Python.
-- The emulator against any game in `sdk/games/`:
-  `python sdk/tools/emu/emu.py play <game>`, `shot <game> "<script>"`, `sheet` —
-  see `sdk/tools/emu/README.md`. Console screens work too (`@boot`, `@power`,
-  `@hold`, `@home`).
-- `python sdk/tools/mktat.py sdk/games/<id>` packs `sdk/build/<id>.tat` (xtensa
-  toolchain needed); `python cli.py validate <path>` checks a package without one.
+- `python selftest.py` — the kit gate (no kit in the public tree), golden compare,
+  export-list parse, doc-drift check, and the CLI end to end (a temporary project
+  through `cli.py init`, `new`, `list`, `constraints`, and the art tools through
+  `cli.py art`). Needs Pillow + numpy in the active Python.
+- The emulator against any game in the project: `python cli.py compile <id>`,
+  `python cli.py shot <id> "<script>"` — see `sdk/tools/emu/README.md`. Console
+  screens work too (`@boot`, `@power`, `@hold`, `@home`).
+- `python sdk/tools/mktat.py <project>/games/<id>` packs `<project>/build/<id>.tat`
+  (xtensa toolchain needed); `python cli.py validate <path>` checks a package
+  without one.
 - `python sdk/tools/hw_debug.py --port COM4 ...` drives a real watch; needs pyserial.
-- `python cli.py install <path>` runs the manager app from source through `dotnet run`.
-  The app is a GUI binary and prints nothing, so the command reports only success or
-  failure: confirm the install in `cli.py log` (`link: stored /data/Games/<id>.tat`),
-  never by the empty output alone.
+- `python cli.py install <path>` installs through `gyrotron-manager` — on PATH, or
+  published to the user tools folder (`~/.gyro-tron-dev/tools`) by `setup.ps1` /
+  `setup.sh`. The app is a GUI binary and prints nothing, so the command reports only
+  success or failure: confirm the install in `cli.py log`
+  (`link: stored /data/Games/<id>.tat`), never by the empty output alone.
 - There is no hosted CI here: run the self-test yourself before reporting a change to
   `cli.py`, `toolkit.py` or `skills/` as done.
 

@@ -134,8 +134,34 @@ if [ ! -d "$HOME/.espressif/tools/xtensa-esp-elf" ]; then
 fi
 if ! HAVE dotnet; then
     SAY ""
-    SAY "dotnet not found (optional - only installing to a watch needs it):"
+    SAY "dotnet not found (optional - only publishing the manager needs it):"
     SAY "  install the .NET SDK by hand, or skip - install via the manager GUI."
+fi
+
+# ---------------------------------------------------------------- the manager, published once
+# cli.py install runs gyrotron-manager from the user tools folder (or PATH) - never
+# `dotnet run` against the sdk's copy, which would compile bin/ and obj/ into the
+# read-only plugin.
+TOOLS="$HOME/.gyro-tron-dev/tools"
+if [ -d "sdk/app/GyroTron.Manager" ] && HAVE dotnet && [ ! -x "$TOOLS/gyrotron-manager" ]; then
+    rid="linux-x64"
+    case "$(uname -s)/$(uname -m)" in
+        Darwin/arm64) rid="osx-arm64" ;;
+        Darwin/x86_64) rid="osx-x64" ;;
+    esac
+    SAY ""
+    SAY "publishing gyrotron-manager to $TOOLS (dotnet found)"
+    mkdir -p "$TOOLS"
+    if dotnet publish sdk/app/GyroTron.Manager -c Release -r "$rid" --self-contained false \
+        -o "$TOOLS" >/dev/null 2>&1 && [ -x "$TOOLS/gyrotron-manager" ]; then
+        SAY "  published ($rid)"
+        case ":$PATH:" in
+            *":$TOOLS:"*) ;;
+            *) SAY "  add it to PATH for new shells: export PATH=\"$TOOLS:\$PATH\"" ;;
+        esac
+    else
+        SAY "  publish failed - cli.py install prints how to do it by hand"
+    fi
 fi
 
 # ---------------------------------------------------------------- readiness

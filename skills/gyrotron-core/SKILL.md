@@ -25,9 +25,14 @@ python tools by hand.
    loop with the user - after it, you drive the whole cycle yourself. If the game has no
    `docs/GDD.md` yet, use the **gyrotron-design** skill first; a change outside its MVP
    goes through the **gyrotron-prod** skill.
-2. `cli.py new <id> <NAME> <author> [--accent R G B]` - a working tilt-game skeleton
+2. Work in the project. If the working directory is not a Gyro-Tron firmware tree,
+   run `cli.py init` in the repository that holds the work first - it writes a
+   `gyrotron.toml` marking that directory as the project. Then `cli.py new <id> <NAME>
+   <author> [--accent R G B]` - a working tilt-game skeleton
    appears in `games/<id>/`: `game.json`, `<id>.c` (compiles, runs, demonstrates tilt +
-   tap + pause menu + saves + banner), placeholder icon. The skeleton is
+   tap + pause menu + saves + banner), placeholder icon. Everything generated lands in
+   the project's `build/`; the plugin and its `sdk/` are read-only and are never
+   written into or copied to. The skeleton is
    `"status": "dev"` in game.json: dev games stay out of bulk build/install sweeps (only
    an explicit pack or install by id touches them); the ship checklist flips it to
    `"production"` when done.

@@ -99,6 +99,14 @@ static bool pngFits(const std::string &path, int max_w, int max_h)
                  unsigned(have / 1024));
         return false;
     }
+    // Free size is not enough: the decode's scratch is one large contiguous malloc, so a
+    // fragmented heap refuses a picture whose bytes would fit summed up.
+    const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
+    if (needed / 2 > largest) {
+        ESP_LOGW(TAG, "%s needs ~%u KB contiguous, largest block %u KB - skipped", path.c_str(),
+                 unsigned(needed / 2048), unsigned(largest / 1024));
+        return false;
+    }
     return true;
 }
 
@@ -421,8 +429,10 @@ bool Theme::load(const std::string &name, wc::Engine *progress_ui)
     drawLoading(progress_ui, name, "", total, total);
     const bool ok = !bg_expected || background_.valid();
     if (!ok)
-        ESP_LOGW(TAG, "'%s': background.png did not load (%u KB PSRAM free) - the reload will be retried",
-                 name.c_str(), unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+        ESP_LOGW(TAG, "'%s': background.png did not load (%u KB PSRAM free, largest block %u KB) - the reload "
+                      "will be retried",
+                 name.c_str(), unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
+                 unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / 1024));
     ESP_LOGI(TAG, "loaded '%s' (bg %s: %s; %u icons: %s) in %lld ms", name.c_str(),
              background_.valid() ? "yes" : "no", bg_file.c_str(), unsigned(icons_.size()), icon_names.c_str(),
              (esp_timer_get_time() - t0) / 1000);
@@ -487,7 +497,12 @@ bool Theme::tryLoad(const std::string &name, wc::Engine *progress_ui, bool at_on
 {
     const int64_t now = esp_timer_get_time();
     const int64_t wait = 2000000LL << (retry_failures_ > 4 ? 4 : retry_failures_);
-    if (!at_once && now - last_retry_us_ < wait) return false;
+    // The pace is for retries after a failure. Before the first attempt it must not
+    // apply: the boot reaches the theme under two seconds after reset, and an untried
+    // load measured against a zero timestamp reads as "just retried" and is dropped -
+    // home then builds its icons first and the background no longer fits beside them.
+    if (!at_once && attempted_ && now - last_retry_us_ < wait) return false;
+    attempted_ = true;
     last_retry_us_ = now;
     std::string want = name;
     if (fall_back) {

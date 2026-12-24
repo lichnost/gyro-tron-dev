@@ -11,6 +11,11 @@ description: |
 You own this loop. Run it as many times as needed without asking; show the user the
 result, not the intermediate failures (unless you are stuck).
 
+Work in the project, never in the plugin: if the game is not in a Gyro-Tron firmware
+tree, `cli.py init` has marked the repository that holds it (a `gyrotron.toml`), and
+the `games/<id>/` sources and the `build/` output all stay there. The plugin and its
+`sdk/` are read-only.
+
 ## The loop
 
 1. `cli.py compile <id>` - the fastest honest build check (the emulator compiles the

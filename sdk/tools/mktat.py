@@ -7,10 +7,13 @@ A game directory holds its source (one or more .c files), optionally an assets/ 
 and a game.json naming it. Everything that ends up in the package comes from there, so a
 package is exactly what the author wrote and nothing of this repo's build.
 
-A GB ROM-cartridge descriptor (games/gb_*, "type": "gb" in game.json) is the exception:
-it carries no source at all. Its code is the template game's (the emulator in kits/gbboy/)
-and its ROM is the game, fetched and cached by kits/gbboy/tools/gbmake.py, which this
-tool routes to. The .tat that comes out is an ordinary package either way.
+A game.json with a "type" is another kind of package, defined by a kit: it is packed by
+kits/<type>/tools/pack.py, which owns the format (a kit may package something that is not
+source at all). The .tat that comes out is an ordinary package either way.
+
+The sources come from the project (GYROTRON_PROJECT, then the nearest gyrotron.toml above
+the working directory, then the firmware tree itself); the toolchain - the API header, the
+loader's export table - always comes from the tree this script is part of.
 
 The interesting part is how the code is linked. See docs/reference/GAME_API.md section 6.1: the game
 is linked as ONE contiguous image at base 0 with relaxation off and the relocations kept.
@@ -52,6 +55,34 @@ def _find_root():
 
 
 ROOT = _find_root()
+
+
+def _find_project(root):
+    """Where the game folders and the build land. GYROTRON_PROJECT wins, then the
+    nearest gyrotron.toml above the working directory, then - when the working
+    directory sits inside the firmware tree - the tree itself; outside any tree the
+    working directory is the project. The toolchain tree is never the project of a
+    foreign repository: its games and build stay where the work is."""
+    proj = os.environ.get("GYROTRON_PROJECT")
+    if proj:
+        return os.path.abspath(proj)
+    d = os.getcwd()
+    for _ in range(8):
+        if os.path.isfile(os.path.join(d, "gyrotron.toml")):
+            return d
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+    # Inside the firmware tree the two roots coincide, whatever the working directory
+    # within it; outside, the working directory is the project.
+    cwd = os.getcwd()
+    if cwd.upper().startswith(root.upper()):
+        return root
+    return cwd
+
+
+PROJECT = _find_project(ROOT)
 
 # the shared module lives beside the backend tools here and beside this file in the
 # exported SDK (sdk/tools/) - take whichever of the two exists
@@ -302,27 +333,26 @@ def build_package(game_dir, out, verbose=False, gcc=None, work_root=None, skin=N
     if status not in ("dev", "production"):
         sys.exit(f'unknown game.json "status": {status!r} (the values are "dev" and "production")')
 
-    # Which kind of thing this is. A plain game (no "type") is packed right here. A GB
-    # ROM-cartridge descriptor - "type": "gb", or the same template+rom shape without the
-    # type field - has no .c files to compile: the code is the
-    # template game's and the ROM is the game, download and cache included, and that is
-    # kits/gbboy/tools/gbmake.py's job. One .tat writer, one downloader, no second
-    # opinion to drift.
+    # Which kind of thing this is. A plain game (no "type") is packed right here. A
+    # typed package belongs to a kit: kits/<type>/tools/pack.py owns the format - it
+    # may carry no source at all - and this tool only routes. The base tools know one
+    # module with three names, never the kit itself.
     kind = meta.get("type", "")
-    if kind and kind != "gb":
-        sys.exit(f"unknown game.json \"type\": {kind!r} (the packer knows \"gb\"; a plain game needs no type)")
-    if kind == "gb" or ("template" in meta and "rom" in meta):
+    if kind:
         if skin:
-            sys.exit("a skin replaces a game's art assets; a GB descriptor carries only its ROM")
-        sys.path.insert(0, os.path.join(ROOT, "kits", "gbboy", "tools"))
-        import gbmake  # noqa: E402  the GB kit owns the packer; tools/ stays base-only
-        if not gbmake.load_descriptor(game_dir):
-            sys.exit(f"{game_dir} is not a GB descriptor: its game.json needs \"template\" and \"rom\"")
-        gbmake.build_one(game_dir, argparse.Namespace(template=None, refetch=False),
-                         out=out, gcc=gcc)
+            sys.exit("a skin replaces a game's art assets; a typed package carries what "
+                     "its kit's packer defines")
+        pack_py = os.path.join(ROOT, "kits", kind, "tools", "pack.py")
+        if not os.path.isfile(pack_py):
+            sys.exit(f"no packer for type {kind!r} under kits/")
+        sys.path.insert(0, os.path.dirname(pack_py))
+        import pack  # noqa: E402  the kit owns the packer; tools/ stays base-only
+        if not pack.load_descriptor(game_dir):
+            sys.exit(f"{game_dir} is not a valid package of type {kind!r} for this kit")
+        pack.build_one(game_dir, out=out, gcc=gcc)
         return
 
-    work = os.path.join(work_root or os.path.join(ROOT, "build", "tat"), meta["id"])
+    work = os.path.join(work_root or os.path.join(PROJECT, "build", "tat"), meta["id"])
     elf = build_code(game_dir, work, verbose, gcc)
     check_unresolved(elf, find_toolchain(gcc)[0])
     screen_warnings = check_screen_names(game_dir, meta["id"])
@@ -460,7 +490,8 @@ def main():
                     help="append a SIG section with this Ed25519 seed file (the official channel's key)")
     args = ap.parse_args()
 
-    out = args.out or os.path.join(ROOT, "build", os.path.basename(args.game_dir.rstrip("/\\")) + ".tat")
+    out = args.out or os.path.join(PROJECT, "build",
+                                   os.path.basename(args.game_dir.rstrip("/\\")) + ".tat")
     build_package(args.game_dir, out, args.verbose, args.gcc, args.work, args.skin)
     if args.sign:
         sign_in_place(out, args.sign)

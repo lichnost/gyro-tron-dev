@@ -163,6 +163,10 @@ public:
     // Blocks sleep outright: something would break if the console dozed off now
     // (a computer is copying files onto the drive).
     void setBusyHook(std::function<bool()> hook) { busy_ = std::move(hook); }
+    // Asked with true when the game task's stack cannot fit in internal RAM: the hook
+    // (the network - its buffers are the largest tenant) releases what it can, and is
+    // asked with false once the stack is held, to take it all back.
+    void setMemoryLenderHook(std::function<void(bool)> hook) { memory_lender_ = std::move(hook); }
     void setSleepHooks(std::function<void()> before, std::function<void()> after)
     {
         before_sleep_ = std::move(before);
@@ -392,6 +396,7 @@ private:
     std::function<bool()> hibernate_;
     std::function<void()> save_clock_;
     std::function<bool()> keep_awake_, busy_;
+    std::function<void(bool)> memory_lender_;
     std::function<bool()> raise_wake_;
     uint32_t frame_ = 0;
 };

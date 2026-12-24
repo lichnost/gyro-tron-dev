@@ -81,19 +81,16 @@ hand someone. A game its owner removed stays removed. Only the clock and Setting
 compiled in: the clock is the watch itself, and needs the real-time clock, time zones and
 network time, none of which a game is given.
 
-One exception to the "a game directory holds source" rule: a **GB ROM-cartridge descriptor**
-(`games/gb_*`, `"type": "gb"` in `game.json`) carries no code at all — its `CODE` section is
-the template game's (the emulator in `kits/gbboy/`) and its `ASST` is the cartridge. `tools/mktat.py` recognises the
-type and routes to `kits/gbboy/tools/gbmake.py`, which fetches the ROM (cached in `build/roms/`,
-gitignored — a ROM we have no right to publish never lands in the repository). The package
-that comes out is an ordinary `.tat` in every other respect. Descriptor format:
-`games/gbboy/README.md`.
+A kit may define another kind of package: a game.json with a `"type"` is packed by that
+kit's own packer under `kits/<type>/tools/`, and the kit's README documents the format —
+such a package may carry no source of its own at all. The base tools know only the hook,
+never a kit.
 
 | Section | Used by | Meaning |
 |---|---|---|
 | `CODE` | GAME | The executable image. Format decided by §6. |
 | `ICON` | GAME | PNG with alpha, the carousel icon. 210×210 is what it is drawn at; the loader decodes at most 232×232, and the limit is 4096 bytes. |
-| `ASST` | GAME | `name[16]` then bytes. Sprite sheets, backgrounds, ROM dumps (`games/gbboy/README.md`). |
+| `ASST` | GAME | `name[16]` then bytes. Sprite sheets, backgrounds, data files the game reads through `asset()`. |
 | `SIG ` | GAME | Optional, always last: 1 key-id byte + a 64-byte Ed25519 signature over everything before it. See below. |
 
 Any other section type is skipped by the loader (the header CRC still covers it), so a

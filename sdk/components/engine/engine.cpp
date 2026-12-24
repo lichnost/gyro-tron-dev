@@ -19,6 +19,11 @@ static const char *TAG = "engine";
 
 int64_t Engine::nowUs() const { return esp_timer_get_time(); }
 
+// The game task's stack buffer and TCB, kept at file scope: the frame loop checks the
+// canary at the buffer's bottom every frame, so it needs the address the heap handed out.
+static StackType_t *s_stack = nullptr;
+static StaticTask_t s_game_tcb;
+
 bool Engine::waitFrameAfter(uint32_t since, int timeout_ms) const
 {
     for (int i = 0; i < timeout_ms / 5 && frame_ <= since; i++) vTaskDelay(pdMS_TO_TICKS(5));
@@ -40,46 +45,56 @@ bool Engine::init(const EngineConfig &cfg)
     display_set_brightness(cfg.brightness);
 
     if (!input_.init()) return false;
+
+    // The game task's 16 KB stack is reserved here, at the end of init, not where the
+    // task is created in run(): everything that carves internal RAM into pieces - Wi-Fi's
+    // buffers, a TLS handshake, the audio stream - starts after this point, and once they
+    // have run, the largest block can sit just under this stack's size for good. A stack
+    // that waits for run() then never fits, and the watch answers every link and network
+    // request but sits on a black screen, restarting, because the task that draws never
+    // existed.
+    constexpr size_t kStackWords = 16384 / sizeof(StackType_t);
+    s_stack = static_cast<StackType_t *>(
+        heap_caps_malloc(kStackWords * sizeof(StackType_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    if (!s_stack) {
+        ESP_LOGE(TAG, "game task stack: no room (largest internal block %u)",
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+        return false;
+    }
+
     ESP_LOGI(TAG, "ready");
     return true;
 }
 
-// The game task's stack buffer and TCB, kept at file scope: the frame loop checks the
-// canary at the buffer's bottom every frame, so it needs the address the heap handed out.
-static StackType_t *s_stack = nullptr;
-static StaticTask_t s_game_tcb;
-
 void Engine::run(Game &game)
 {
     game_ = &game;
-    // The 16 KB stack comes out of internal RAM, which Wi-Fi has been eating into since
-    // boot - a quiet exhaustion here shows up as a watch that answers every link and
-    // network request but sits on a black screen forever, logging nothing, because the
-    // task that draws never existed. So try, and when memory is momentarily too
-    // fragmented, let the boot settle (the splash task's stack frees about now) and try
-    // again; if it still cannot fit, restart loudly - a counted bad boot that three in a
-    // row land the console in safe mode, not a silent brick.
-    //
-    // The stack is heap-allocated rather than a static .bss array: .bss sits in internal
-    // RAM on the ESP32-S3 no less than the heap does, and a stack reserved outright there
-    // costs Wi-Fi its headroom (~49 KB free against an init that wants more, even before
-    // any game runs). Games' own stack needs fit in 16 KB.
-    //
-    // The buffer is allocated here rather than handed to xTaskCreatePinnedToCore so the
-    // engine knows its address: the frame loop checks the canary at its bottom every
-    // frame, because the FreeRTOS canary is only tested at context switch, and a stack
-    // overflow may corrupt the stack without ever context-switching before the panic.
+    // init() reserved the stack before the network started carving internal RAM; run()
+    // is called after it, where no 16 KB block is left to find. Should it ever be
+    // missing anyway, try for a while, then restart loudly - a counted bad boot that
+    // three in a row land the console in safe mode, not a silent brick.
     constexpr size_t kStackWords = 16384 / sizeof(StackType_t);
-    for (int attempt = 1;; attempt++) {
-        s_stack = static_cast<StackType_t *>(
-            heap_caps_malloc(kStackWords * sizeof(StackType_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-        if (s_stack) break;
-        ESP_LOGE(TAG, "game task: no room, attempt %d (largest internal block %u)", attempt,
-                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-        if (attempt >= 5) {
-            esp_restart();
+    if (!s_stack) {
+        bool lent = false;
+        for (int attempt = 1;; attempt++) {
+            s_stack = static_cast<StackType_t *>(
+                heap_caps_malloc(kStackWords * sizeof(StackType_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+            if (s_stack) break;
+            ESP_LOGE(TAG, "game task: no room, attempt %d (largest internal block %u)", attempt,
+                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+            if (attempt >= 5) {
+                esp_restart();
+            }
+            // Wi-Fi's buffers are the biggest single tenant of internal RAM; ask the
+            // network to step aside, it comes back once the stack is held - and only
+            // ever fragments memory the stack no longer needs.
+            if (attempt >= 2 && memory_lender_) {
+                memory_lender_(true);
+                lent = true;
+            }
+            vTaskDelay(pdMS_TO_TICKS(500));
         }
-        vTaskDelay(pdMS_TO_TICKS(500));
+        if (lent && memory_lender_) memory_lender_(false);
     }
     xTaskCreateStaticPinnedToCore(loopEntry, "game", kStackWords, this, configMAX_PRIORITIES - 4, s_stack,
                                   &s_game_tcb, 1);

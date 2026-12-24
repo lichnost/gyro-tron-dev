@@ -57,7 +57,7 @@ typedef struct __attribute__((packed)) {
 
 // Everything about a package that its header alone can answer: the magic, the total size,
 // the header's own CRC, and that every section lies inside the file. The per-section CRCs
-// are deliberately not here: over a 2 MB GB ROM they cost about a second of reading and
+// are deliberately not here: over a 2 MB asset they cost about a second of reading and
 // hashing each time, and the scan runs against every installed package several times per
 // boot (once for the carousel, once for the icons, again whenever the manager app asks).
 // The full check_package runs once, when a game is actually opened - the one place where

@@ -53,7 +53,9 @@ toolkit alone.
 
 The firmware repository drives its scenario suites with `tools/playtest.py`; the
 standalone toolkit does not carry it, and nothing needs it — the emulator's shot
-mode is the same engine underneath. A game's `tests/scenarios/` suite runs like this:
+mode is the same engine underneath. Work from the project directory (the one
+`cli.py init` marked, or a repository root), so the relative paths below are the
+ones the CLI uses. A game's `tests/scenarios/` suite runs like this:
 
 1. **A scenario is one deterministic run.** A numbered script under
    `games/<id>/tests/scenarios/` in the emu script grammar (`wait/tap/tilt/turn/

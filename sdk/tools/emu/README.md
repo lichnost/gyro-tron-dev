@@ -8,7 +8,7 @@ Run a Gyro-Tron game on a PC: in a window, to play it, or from a script, to test
 ```bash
 python tools/emu/emu.py play skatergirlz
 python tools/emu/emu.py shot echo "wait 0.5; tap 233 233; wait 2; shot turn.png"
-python tools/emu/emu.py load gbboy
+python tools/emu/emu.py load echo
 ```
 
 The third one is not a game running - it is the watch's own package loader checking a `.tat`

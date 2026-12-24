@@ -30,45 +30,50 @@ files (they are plain markdown with no host-specific parts) and point it at
 
 ## The CLI
 
-`python <clone>/cli.py <command>` — one JSON result per call. All paths are relative
-to the root it works on.
+`python <clone>/cli.py <command>` — one JSON result per call. Paths are relative to the
+project; every result names the project and the sdk it used.
 
 | Command | What |
 |---|---|
-| `new <id> <NAME> <author> [--accent R G B]` | a working tilt-game skeleton in `games/<id>/` |
-| `list` | the games in `games/`, plus what the local toolchain can do |
+| `init [DIR]` | make DIR (default: the working directory) the project — a `gyrotron.toml` marker plus an `AGENTS.md` when none exists |
+| `new <id> <NAME> <author> [--accent R G B]` | a working tilt-game skeleton in the project's games folder |
+| `list` | the project and its games, plus what the local toolchain can do |
 | `compile <id>` | build for the PC emulator — the fastest honest check, no xtensa needed |
 | `shot <id> "<script>"` | run headless and capture screenshots (`--seed`, `--fresh`, `--define`, `--env K=V`, `--asset NAME=PATH`, `--golden`, `--update-golden`, `--golden-tol`) |
-| `build <id> [--skin DIR]` | pack into `build/<id>.tat`, check the frozen export list, validate |
+| `build <id> [--skin DIR]` | pack into the project's `build/<id>.tat`, check the frozen export list, validate |
 | `validate <path>` | magic, CRCs, api version, icon of a `.tat` |
 | `install <path>` | validate + install to a connected watch |
 | `log [--port P]` | the tail of a connected watch's log over USB |
 | `watch [--port P]` | drive the watch: `--game`, `--script`, `--shot`, `--rescan`, `--reboot`, `--serial` |
-| `art <tool> ...` | one of the art route's tools under `tools/art/` (`finish`, `icon`, `mkpalette`, `review`, `downscale`, `passlog`), run as it is; paths are relative to the root |
+| `art <tool> ...` | one of the art route's tools under `tools/art/` (`finish`, `icon`, `mkpalette`, `review`, `downscale`, `passlog`), run as it is; paths are relative to the project |
 | `constraints` | print the platform's hard-rules digest |
 
-The CLI finds the root the way every tool here does: walking up from the working
-directory (marker: `tools/mktat.py` plus `components/tat_api`), `GYROTRON_ROOT` wins,
-and with no firmware tree above, the clone's own `sdk/` is the root — the standalone
-install carries the whole toolchain with it.
+Two roots, found separately. The **sdk** — the toolchain (`tools/`, `components/`,
+docs, the manager app) — is read-only: `GYROTRON_SDK` wins, then the firmware tree
+above the working directory, then the clone's own `sdk/` (the standalone install
+carries the whole toolchain with it). The **project** — the games and the `build/` —
+is where the work lives and the only thing written: `GYROTRON_PROJECT` wins, then the
+nearest `gyrotron.toml` above the working directory (run `cli.py init` to write one),
+then the working directory — never the `sdk/`. In a firmware tree the two coincide.
 
 ## Trial
 
-In any workspace, ask:
+In any workspace — a fresh empty directory, say — ask:
 
 > Make me a simple Gyro-Tron game where you tilt a ball into a hole. Use the
 > gyro-tron skills.
 
-Expected: a new `sdk/games/<id>/`, compiling code, screenshots the agent has looked at,
-a built `sdk/build/<id>.tat` that passes `cli.py validate`.
+Expected: `cli.py init` marks the workspace as the project (a `gyrotron.toml`), then a
+new `games/<id>/` in it, compiling code, screenshots the agent has looked at, a built
+`build/<id>.tat` that passes `cli.py validate` — all inside that workspace, with the
+plugin and its `sdk/` untouched.
 
 ## Layout
 
 | Path | What |
 |---|---|
 | `sdk/` | The exported toolchain snapshot (machine-written; see CONTRIBUTING) |
-| `sdk/games/` | The reference game `echo` and every game an agent creates here |
-| `sdk/build/` | Emulator runs, screenshots and packed `.tat` files (gitignored) |
+| `sdk/games/` | The reference game `echo` — the game an agent creates lives in its project, not here |
 | `sdk/docs/reference/GAME_API.md` | The game API design spec |
 | `sdk/docs/reference/GAME_QUALITY.md` | The quality bar: the conventions in one place, and how to run a scenario suite without the firmware's runner |
 | `sdk/docs/reference/GAME_BRIEF.md` | The per-game brief standard (`sdk/games/echo/docs/BRIEF.md` is the worked example) |
@@ -77,10 +82,12 @@ a built `sdk/build/<id>.tat` that passes `cli.py validate`.
 | `selftest.py` | The self-test — the acceptance gate for a change (see CONTRIBUTING) |
 | `skills/` | `gyrotron-core`, `gyrotron-build-test`, `gyrotron-design`, `gyrotron-prod`, `gyrotron-ship`, `gyrotron-hw`, `gyrotron-playtester`, `gyrotron-reviewer`, `pixellab-render`, `pixellab-touchup` |
 
-Every path a command takes or returns is relative to the root, and the root is `sdk/`
-in a standalone install: `new` writes `games/<id>/`, `build` writes
-`build/<id>.tat`. A relative `path` given to `validate` or `install` is resolved
-against the same root, not against the agent's working directory.
+Every path a command takes or returns is relative to the project, and every result
+names the project and the sdk as absolute paths. In a standalone install the project
+is the working directory (or the nearest `gyrotron.toml` above it): `new` writes
+`games/<id>/` there, `build` writes `build/<id>.tat`. A relative `path` given to
+`validate` or `install` is resolved against the same project, not against the agent's
+working directory.
 
 ## What the agent gets
 
@@ -119,22 +126,25 @@ What must be preinstalled, by step:
 | everything | Python 3.8+ with `pillow` and `numpy` | the icon, the golden compare, the art tools; 3.12 is what the toolkit is tested on. `pyserial` is optional (port diagnostics) |
 | `compile`, `shot` | a C/C++ compiler | MinGW-w64 gcc (WinLibs) or clang preferred; MSVC also works and is found automatically — but it emits non-UTF-8 diagnostics on a Russian-locale Windows, which is one more reason gcc is the preferred one |
 | `build` (`.tat` packaging) | the xtensa toolchain | **optional** — nothing else needs it. Looked for in `C:\Espressif\tools\xtensa-esp-elf` or `~/.espressif` (ESP-IDF's Windows offline installer puts it there) |
-| `install`, `log`, `watch` | a watch over USB and one of `dotnet` SDK 8+ (the manager app is run from source), `gyrotron-manager` on PATH, or a `publish/` build beside it | **optional** until a real watch is the target |
+| `install`, `log`, `watch` | a watch over USB and a published `gyrotron-manager` (the setup script publishes it to the user tools folder when `dotnet` SDK 8+ is present), or `gyrotron-manager` on PATH | **optional** until a real watch is the target |
 
 The art route's paid pass also needs `PIXELLAB_TOKEN` in the environment, and its
 local pass a running local image model - both only when art is produced; everything
 else works without them.
 
 The manager app is a GUI binary and prints nothing on its command line, so an install
-done through `dotnet run` reports only success or failure. What actually reached the
+done through it reports only success or failure. What actually reached the
 watch is in its log: `cli.py log` shows `link: stored /data/Games/<id>.tat` for a package
 the console accepted.
 
 ## Working against the full firmware clone
 
-Inside a Gyro-Tron firmware checkout the plugin uses the firmware tree instead of
-`sdk/`: the walk up from the working directory finds that root first, and `sdk/` goes
-unused. With both trees at hand, `GYROTRON_ROOT` picks the one to work on.
+Inside a Gyro-Tron firmware checkout the plugin uses the firmware tree as the sdk: the
+walk up from the working directory finds that root first, and `sdk/` goes unused — and
+the firmware tree is the project too, so nothing changes there. With both trees at
+hand, `GYROTRON_SDK` picks the one to build against and `GYROTRON_PROJECT` the one to
+write into. A game outside this tree is developed in its own repository: run
+`cli.py init` there and work there — the plugin itself stays read-only.
 
 ## When a game hangs at the boot splash
 

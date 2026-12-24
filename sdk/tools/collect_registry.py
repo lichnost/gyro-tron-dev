@@ -28,8 +28,9 @@ Two ways into the community channel, per docs/reference/CATALOG.md:
   ride the same review as everything else - a commit bump re-fetches and re-checks.
 
 Rules both ways: the package's id must equal the entry's id; the community channel
-stays unsigned (a SIG section is refused here, and again by make_catalog.py); GB
-ROM-cartridge descriptors never enter; the repository carries a LICENSES.md declaring
+stays unsigned (a SIG section is refused here, and again by make_catalog.py); typed
+packages (a "type" in game.json - no sources of their own, a kit's product) never
+enter; the repository carries a LICENSES.md declaring
 asset provenance. `package` and `dir` are mutually exclusive and both must be
 repo-relative paths without "..".
 
@@ -225,8 +226,9 @@ def collect(entry_id, entry, staging, work_dir, mktat):
         meta = json.load(open(meta_path, encoding="utf-8"))
     except ValueError as e:
         fail(f"{entry_id}: game.json does not parse: {e}")
-    if meta.get("type") == "gb":
-        fail(f"{entry_id}: GB ROM-cartridge descriptors never enter the community channel")
+    if meta.get("type"):
+        fail(f"{entry_id}: typed packages never enter the community channel - a package "
+             "with a \"type\" in game.json has no sources of its own to review here")
     if meta.get("id") != entry_id:
         fail(f"{entry_id}: game.json says its id is {meta.get('id')!r}")
 

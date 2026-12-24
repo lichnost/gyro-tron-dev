@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <set>
 
 #include "audio/audio.h"
 #include "console/ui.h"
@@ -13,6 +14,7 @@
 #include "storage/storage.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "nvs.h"
 
 namespace console {
@@ -25,35 +27,90 @@ static const char *TAG = "launcher";
 
 void Launcher::releaseIcons()
 {
-    for (Image &img : builtin_icons_) img.release();
-    builtin_icons_.clear();
+    icons_.clear();
+    no_fit_logged_.clear();
+    cache_logged_ = false;
 }
 
-void Launcher::buildIcons()
+// Icon for app `i`, decoded into the cache when it is not resident. True when the
+// launcher can draw it (in the cache, or the theme's own, which is always resident).
+// A decode - or a decode that did not fit, which costs the failed allocation all the
+// same - spends one unit of the frame's budget, so a swipe never decodes more than
+// the two icons a frame can afford.
+bool Launcher::ensureIcon(int i)
 {
-    for (Image &img : builtin_icons_) img.release();
-    builtin_icons_.clear();
-    const int size = 2 * ICON_R;
-    for (int i = 0; i < n_; i++) {
-        Image img;
-        // A package's own icon first, then the firmware's for the apps that are part of
-        // it, and only then the one drawn in code - which for a package is the blank
-        // cartridge, and means its icon is missing or will not decode.
-        if (Theme::iconFromPng(apps_[i].icon_png, apps_[i].icon_len, apps_[i].id, img)
-            || (!apps_[i].packaged && Theme::builtinIcon(apps_[i].id, img))) {
-            builtin_icons_.push_back(img);
-            continue;
-        }
+    const App &a = app(i);   // callers speak vis_ slots; apps_ itself is indexed by drawIcons only
+    // A theme dresses any app whose id it names. Matching on the title as well is kept
+    // for the apps that are part of the firmware: a title is whatever a package says it
+    // is, and a stranger's package must not put on a firmware app's theme icon by
+    // borrowing its title. An id cannot be borrowed that way - the watch only ever
+    // holds one game per id.
+    const char *title = a.packaged ? "" : a.name;
+    if (Theme::get().icon(a.id, title)) return true;
+    if (icons_.find(a.id)) {
+        icons_.touch(a.id);
+        return true;
+    }
+    if (decode_budget_ <= 0) return false;
+    const int64_t now = esp_timer_get_time();
+    const bool forced = a.id == retry_id_;
+    auto paced = last_try_us_.find(a.id);
+    if (!forced && paced != last_try_us_.end() && now - paced->second < 2 * 1000000LL) return false;
+    decode_budget_--;
+    retry_id_.clear();
+    last_try_us_[a.id] = now;
+    Image img;
+    // A package's own icon, then the firmware's for the apps that are part of it.
+    if (Theme::iconFromPng(a.icon_png, a.icon_len, a.id, img)
+        || (!a.packaged && Theme::builtinIcon(a.id, img))) {
+        icons_.insert(a.id, std::move(img));
+        return true;
+    }
+    // Nothing decoded. The code-drawn blank cartridge stands in only where there is
+    // nothing else ever to try (no PNG shipped): it is cached like any icon so the
+    // fallback does not allocate per frame. A PNG that failed - it may have been only
+    // this moment's memory - is not cached, so the retry pace above gets to try it
+    // again later; until then drawIcons draws nothing for it and the background shows.
+    img.release();
+    if (!a.icon_png || !a.icon_len) {
+        const int size = 2 * ICON_R;
         img.w = img.h = size;
         img.px = static_cast<Color *>(heap_caps_malloc(size * size * sizeof(Color), MALLOC_CAP_SPIRAM));
         img.alpha = static_cast<uint8_t *>(heap_caps_malloc(size * size, MALLOC_CAP_SPIRAM));
         if (img.px && img.alpha) {
-            apps_[i].icon(img.px, ICON_R);
+            a.icon(img.px, ICON_R);
             for (int p = 0; p < size * size; p++) img.alpha[p] = img.px[p] ? 255 : 0;
+            icons_.insert(a.id, std::move(img));
         } else {
             img.release();
         }
-        builtin_icons_.push_back(img);
+        return false;
+    }
+    if (!icons_.find(a.id) && !no_fit_logged_.count(a.id)) {
+        no_fit_logged_.insert(a.id);
+        ESP_LOGW(TAG, "%s: icon did not fit (%u KB PSRAM free)", a.id,
+                 unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+    }
+    return false;
+}
+
+// The icons that can be on screen at once: the selected app and two neighbours on each
+// side. `budget` decode attempts at most - two a frame in steady state, so the slide-in
+// (about 150 ms) always lands on an already decoded icon.
+void Launcher::ensureAround(int budget)
+{
+    const int n = count();
+    if (n == 0) return;
+    decode_budget_ = budget;
+    for (int k = -2; k <= 2; k++) ensureIcon(((sel_ + k) % n + n) % n);
+    decode_budget_ = 0;
+    // One line once home is dressed: the cache is the carousel's whole icon cost now.
+    if (!cache_logged_ && icons_.find(app(sel_).id) && icons_.find(app((sel_ + 1) % n).id)
+        && icons_.find(app((sel_ + n - 1) % n).id)) {
+        cache_logged_ = true;
+        ESP_LOGI(TAG, "%d icons cached (%u KB PSRAM free, largest %u KB)", int(icons_.size()),
+                 unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
+                 unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / 1024));
     }
 }
 
@@ -70,11 +127,11 @@ void Launcher::rescan(Engine &e)
     const int n = rescan_();
     if (n < 0) return;
     n_ = n;
-    // The background before the icons, exactly as enter() does it: one large contiguous
-    // ask ahead of the twenty small ones, so the icons cannot fragment the PSRAM the
-    // background's decode then needs. A no-op when the theme is already in place.
+    // The background before the icons, exactly as enter() does it: the background is one
+    // large contiguous ask and the icons are small ones, so the icons cannot fragment the
+    // PSRAM the background's decode then needs. A no-op when the theme is already in place.
     Theme::get().reloadWithProgress(e);
-    buildIcons();
+    releaseIcons();
     last_app_ = 0;
     for (int i = 0; i < n_; i++)
         if (std::strcmp(apps_[i].id, selected) == 0) last_app_ = i;
@@ -87,7 +144,10 @@ void Launcher::rescan(Engine &e)
 
 void Launcher::begin(Engine &e)
 {
-    buildIcons();
+    // The background before the icons, for the reason enter() gives: the theme's art
+    // is one large contiguous ask, and every carousel icon takes another ~130 KB of
+    // PSRAM for as long as it is cached.
+    Theme::get().reloadWithProgress(e);
     storage_gen_ = storage_generation();
     // Start on the app you played last.
     nvs_handle_t h;
@@ -97,6 +157,7 @@ void Launcher::begin(Engine &e)
         nvs_close(h);
     }
     refreshVisible();
+    ensureAround(int(IconCache::kCap));
     ESP_LOGI(TAG, "%d apps", n_);
 }
 
@@ -122,51 +183,41 @@ void Launcher::enter(Engine &e)
     // decoding its background forever: the caches pinned, the reload looping.
     if (release_caches_) release_caches_();
     if (storage_generation() != storage_gen_) rescan(e);
-    if (builtin_icons_.empty()) {
+    if (icons_.empty()) {
         // The icons went to a launching game, whose load had also taken the theme. A
         // package stays resident after going home so that coming back finds the game as
         // it was left - but its memory does not come back with it, and a big one (a heap
         // of its own plus a mapped package) leaves home unable to repaint: a black screen
         // with one line of text - no theme, no icons, only the selected app's name. So
-        // before rebuilding, check that home fits next to
-        // what the game still holds - icons at ~130 KB a pop, the theme's art on top -
-        // and when it does not, the game lets go. It reloads from the package on the
-        // next tap; what is lost is only a run in progress, and only for a game too big
+        // before decoding anything, check that home fits next to
+        // what the game still holds - the cached icons at ~130 KB a pop, the theme's art
+        // on top - and when it does not, the game lets go. It reloads from the package on
+        // the next tap; what is lost is only a run in progress, and only for a game too big
         // to sit beside home in the first place.
         const size_t icon_cost = size_t(2 * ICON_R) * (2 * ICON_R) * (sizeof(Color) + 1);
-        const size_t needed = size_t(n_) * icon_cost + 1536 * 1024;   // + theme art and decode room
+        const size_t needed = size_t(IconCache::kCap) * icon_cost + 1536 * 1024;   // + theme art and decode room
         if (evict_game_ && heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < needed) evict_game_();
         // The background before the icons, and not only because the carousel draws on
         // top of it: the background is one large contiguous ask (its decode scratch
-        // plus the pixels), the icons are twenty small ones. Allocating the small ones
+        // plus the pixels), the icons are small ones. Allocating the small ones
         // first used to fragment PSRAM around whatever the last game left, and the big
         // ask then failed with the memory demonstrably there - free said 1650 KB, no
         // contiguous block said 650. Largest first is how you keep that from happening.
         // reloadWithProgress is a no-op when the theme is already in place.
         Theme::get().reloadWithProgress(e);
-        buildIcons();
     }
+    ensureAround(int(IconCache::kCap));
     refreshVisible();
     full_ = true;
     anim_ = 0;
 }
 
-const Image &Launcher::iconFor(int app) const
-{
-    // A theme dresses any app whose id it names. Matching on the title as well is kept
-    // for the apps that are part of the firmware: a title is whatever a package says it
-    // is, and "BREAKOUT" from a stranger should not pick up the theme's Breakout icon. An
-    // id cannot be borrowed that way - the watch only ever holds one game per id.
-    const char *title = apps_[app].packaged ? "" : apps_[app].name;
-    if (const Image *themed = Theme::get().icon(apps_[app].id, title)) return *themed;
-    if (app < int(builtin_icons_.size())) return builtin_icons_[app];
-    static Image none;   // released for a game; drawImage skips a blank one
-    return none;
-}
-
 void Launcher::move(int dir)
 {
     sel_ = (sel_ + dir + count()) % count();
+    // The gate on a decode that did not fit is lifted once for the app the player just
+    // swiped to: they are looking at it, so one retry is worth a frame.
+    retry_id_ = app(sel_).id;
     anim_ += dir * SPACING;   // new selection slides in from the side we swiped from
     full_ = true;
 }
@@ -236,6 +287,8 @@ void Launcher::update(Engine &e, float dt)
     anim_ *= std::exp(-dt * 14.0f);
     if (std::fabs(anim_) < 0.5f) anim_ = 0;
 
+    // Before the draw: the icons the carousel is about to show, decoded on demand.
+    ensureAround(2);
 }
 
 void Launcher::drawIcons(Gfx &g, int shift)
@@ -244,13 +297,15 @@ void Launcher::drawIcons(Gfx &g, int shift)
     ui::restoreBg(g, 0, band_y, Gfx::W, band_h);
     for (int k = -1; k <= 1; k++) {
         if (k != 0 && count() < 2) continue;   // a lone app has no neighbours
-        const int i = vis_[(sel_ + k + count()) % count()];
-        const Image &icon = iconFor(i);
-        if (!icon.valid()) continue;
+        const App &a = app((sel_ + k + count()) % count());
+        // The theme's icon for the app wins over the cache, exactly as ensureIcon resolved it.
+        const Image *icon = Theme::get().icon(a.id, a.packaged ? "" : a.name);
+        if (!icon) icon = icons_.find(a.id);
+        if (!icon || !icon->valid()) continue;   // nothing decoded and nothing fit: background shows
         const int cx = Gfx::CX + shift + k * SPACING;
         const int cy = ICON_CY;
-        if (cx + icon.w / 2 < 0 || cx - icon.w / 2 >= Gfx::W) continue;
-        drawImage(g, icon, cx - icon.w / 2, cy - icon.h / 2);
+        if (cx + icon->w / 2 < 0 || cx - icon->w / 2 >= Gfx::W) continue;
+        drawImage(g, *icon, cx - icon->w / 2, cy - icon->h / 2);
     }
 }
 

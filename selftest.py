@@ -8,15 +8,20 @@ Layers:
 1. Offline - golden-image comparison (the assertion layer for screenshot suites), the
    frozen export list mktat checks the ELF against (pure parsing; the live nm run is
    exercised by every build), and the doc-vs-header drift: GAME_API.md is a design
-   spec that runs ahead of the header, and duckhunt once wrote sheet_free calls
-   against it that the watch refused. No GPU, no toolchain.
-2. The CLI - cli.py end to end, the way an agent calls it: `new` (a scratch game with
-   the placeholder icon within its 4096-byte budget), `list`, `constraints`, and `art`
-   (the art route's tools: the list, the looking picture `review preview` makes, and the
-   pass log, which refuses a pass the human did not give in full).
-
-Artifacts land in build/selftest/ under the root and a scratch game games/selftest_tmp is
-removed again; the run leaves nothing behind on success or failure (finally blocks).
+   spec that runs ahead of the header, and a game once wrote sheet_free calls
+   against it that the watch refused. Plus the kit gate: the public tree carries no
+   kit - its name, its packer's or its cache path appear nowhere under sdk/, skills/
+   or the plugin code. No GPU, no toolchain.
+2. The CLI - cli.py end to end, the way an agent calls it: `init` (a marker plus an
+   AGENTS.md in an empty directory), `new` (a scratch game with the placeholder icon
+   within its 4096-byte budget), `list`, `constraints`, and `art` (the art route's
+   tools: the list, the looking picture `review preview` makes, and the pass log,
+   which refuses a pass the human did not give in full). The whole step runs in a
+   temporary directory as the project - no marker above it, which also exercises the
+   last-resort rule - with the SDK pointed at the tree under test. The self-test
+   never writes into games/ or build/ of the SDK, and the temporary project is
+   removed again; the run leaves nothing behind on success or failure (finally
+   blocks).
 """
 
 import json
@@ -24,12 +29,13 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 # The firmware repo (plugins/gyro-tron-dev -> repo), the standalone public repo
-# (this clone, with the exported tree under sdk/), or GYROTRON_ROOT. The same
+# (this clone, with the exported tree under sdk/), or GYROTRON_SDK. The same
 # selftest is the acceptance gate in both.
 ROOT = os.path.dirname(os.path.dirname(HERE))
 if not os.path.isfile(os.path.join(ROOT, "tools", "mktat.py")):
@@ -37,7 +43,7 @@ if not os.path.isfile(os.path.join(ROOT, "tools", "mktat.py")):
     if not os.path.isfile(os.path.join(ROOT, "tools", "mktat.py")):
         ROOT = os.path.join(ROOT, "sdk")
     if not os.path.isfile(os.path.join(ROOT, "tools", "mktat.py")):
-        ROOT = os.environ.get("GYROTRON_ROOT", ROOT)
+        ROOT = os.environ.get("GYROTRON_SDK", ROOT)
 
 FAILURES = []
 
@@ -51,6 +57,49 @@ def check(name, cond, detail=""):
 
 def section(title):
     print(f"\n== {title} ==")
+
+
+# ---------------------------------------------------------------- the kit gate
+
+# The public tree carries no kit: not its name, not its packer's, not a path into its
+# build cache. The same list tools/export_sdk.py enforces on the export; here it gates
+# the public repository's own tree, checked without the firmware tree around.
+FORBIDDEN_TEXT = ["gbboy", "gbmake", "Game Boy", "game boy", "build/roms"]
+TEXT_SUFFIXES = (".py", ".md", ".c", ".h", ".cpp", ".hpp", ".json", ".txt", ".toml",
+                 ".cs", ".csproj", ".yaml", ".yml", ".sh", ".ps1", ".gitignore")
+
+
+def forbidden_hits(tree):
+    bad = []
+    me = os.path.abspath(__file__)
+    for root, dirs, files in os.walk(tree):
+        dirs[:] = [x for x in dirs if x not in (".git", "__pycache__")]
+        for name in files:
+            if not name.endswith(TEXT_SUFFIXES):
+                continue
+            path = os.path.join(root, name)
+            if os.path.abspath(path) == me:
+                continue   # this check's own pattern list lives here; it is not a mention
+            path = os.path.join(root, name)
+            try:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    text = f.read().lower()
+            except OSError:
+                continue
+            for pat in FORBIDDEN_TEXT:
+                if pat.lower() in text:
+                    bad.append(f"{os.path.relpath(path, tree).replace(chr(92), '/')}: {pat}")
+    return bad
+
+
+def test_no_kit():
+    section("The kit gate: no kit in the public tree")
+    for tree in (os.path.join(HERE, "sdk"), os.path.join(HERE, "skills"), HERE):
+        if not os.path.isdir(tree):
+            check(f"{os.path.relpath(tree, HERE)} exists", False)
+            continue
+        hits = forbidden_hits(tree)
+        check(f"no kit material under {os.path.relpath(tree, HERE) or '.'}", not hits, "; ".join(hits[:6]))
 
 
 # ---------------------------------------------------------------- 1. offline
@@ -91,9 +140,9 @@ def test_offline(scratch):
 
     # --- the doc-vs-header drift check pins today's drift so new drift is caught.
     #     The doc used to run ahead of the header with a planned-only section (gfx_*,
-    #     ui_row, sheet_free - the trap duckhunt fell into); the spec now describes only
+    #     ui_row, sheet_free - the trap a game fell into); the spec now describes only
     #     what exists, so the expected drift in both directions is empty.
-    toolkit.find_root()
+    toolkit.find_sdk()
     drift = toolkit.api_doc_drift()
     check("the drift check reads both files", drift is not None)
     check("the doc and the header agree exactly",
@@ -102,21 +151,38 @@ def test_offline(scratch):
 
 # ---------------------------------------------------------------- 2. the CLI
 
-def cli(*args, timeout=120):
-    """One cli.py invocation, the way an agent runs it: cwd at the root, GYROTRON_ROOT
-    pinned so the walk-up cannot land anywhere else."""
-    env = dict(os.environ, GYROTRON_ROOT=ROOT)
-    return subprocess.run([sys.executable, os.path.join(HERE, "cli.py"), *args], cwd=ROOT,
+def cli(*args, cwd, timeout=120):
+    """One cli.py invocation, the way an agent runs it: cwd at the project (a temporary
+    directory with no marker above it - the last-resort rule), the SDK pinned so the
+    walk-up cannot land anywhere else, and the bytecode off (the plugin is read-only)."""
+    env = dict(os.environ, GYROTRON_SDK=ROOT, GYROTRON_PROJECT=cwd,
+               PYTHONDONTWRITEBYTECODE="1")
+    return subprocess.run([sys.executable, os.path.join(HERE, "cli.py"), *args], cwd=cwd,
                           capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=timeout, env=env)
 
 
 def test_cli(scratch):
-    section("The CLI (cli.py end to end)")
-    # A failed earlier run must not wedge this one - clean first.
-    shutil.rmtree(os.path.join(ROOT, "games", "selftest_tmp"), ignore_errors=True)
+    section("The CLI (cli.py end to end, in a temporary project)")
     try:
-        r = cli("new", "selftest_tmp", "SELFTEST", "tests")
+        r = cli("init", cwd=scratch)
+        out = {}
+        try:
+            out = json.loads(r.stdout)
+        except ValueError:
+            pass
+        check("init makes the directory the project",
+              r.returncode == 0 and out.get("project") == scratch.replace("\\", "/")
+              and os.path.isfile(os.path.join(scratch, "gyrotron.toml")),
+              (r.stderr or r.stdout)[:300])
+        check("init writes the AGENTS.md with the working rule",
+              "read-only" in open(os.path.join(scratch, "AGENTS.md"), encoding="utf-8").read())
+        r = cli("init", cwd=scratch)
+        out = json.loads(r.stdout)
+        check("init twice keeps both files", out.get("kept") == ["gyrotron.toml", "AGENTS.md"],
+              str(out))
+
+        r = cli("new", "selftest_tmp", "SELFTEST", "tests", cwd=scratch)
         out = {}
         try:
             out = json.loads(r.stdout)
@@ -126,14 +192,20 @@ def test_cli(scratch):
               (r.stderr or r.stdout)[:300])
         check("the placeholder icon fits the link-frame budget",
               not out.get("icon", {}).get("error"), str(out.get("icon"))[:200])
-        c_path = os.path.join(ROOT, "games", "selftest_tmp", "selftest_tmp.c")
-        check("the template source landed", os.path.isfile(c_path))
+        c_path = os.path.join(scratch, "games", "selftest_tmp", "selftest_tmp.c")
+        check("the template source landed in the project", os.path.isfile(c_path))
 
-        r = cli("list")
-        ids = [g.get("id") for g in json.loads(r.stdout).get("games", [])]
+        r = cli("list", cwd=scratch)
+        lst = json.loads(r.stdout)
+        ids = [g.get("id") for g in lst.get("games", [])]
         check("cli.py list sees the new game", "selftest_tmp" in ids, str(ids)[:200])
+        check("list names the project and its games folder",
+              lst.get("project") == scratch.replace("\\", "/") and lst.get("games_dir") == "games",
+              str({k: lst.get(k) for k in ("project", "games_dir")}))
+        check("every result names the sdk it answered from",
+              lst.get("sdk") == ROOT.replace("\\", "/"), str(lst.get("sdk")))
 
-        r = cli("constraints")
+        r = cli("constraints", cwd=scratch)
         check("the constraints digest prints with the live export list",
               r.returncode == 0 and "memcpy" in r.stdout, r.stdout[:120])
 
@@ -141,13 +213,13 @@ def test_cli(scratch):
         #     then one sheet of a tiny manifest - a 4x4 red square in an 8x8 cell, held to
         #     two colours and one piece.
         from PIL import Image, ImageDraw
-        r = cli("art")
+        r = cli("art", cwd=scratch)
         out = json.loads(r.stdout)
         names = [t["tool"] for t in out.get("tools", [])]
         check("cli.py art lists the art route's tools",
               {"finish", "mkpalette", "review", "downscale", "passlog"} <= set(names),
               str(names))
-        r = cli("art", "no-such-tool")
+        r = cli("art", "no-such-tool", cwd=scratch)
         check("an unknown art tool is an error that names the tools",
               "error" in json.loads(r.stdout), r.stdout[:200])
 
@@ -160,9 +232,10 @@ def test_cli(scratch):
         look_path = os.path.join(scratch, "look.png")
 
         def rel(*parts):
-            return os.path.relpath(os.path.join(scratch, *parts), ROOT).replace("\\", "/")
+            return os.path.relpath(os.path.join(scratch, *parts), scratch).replace("\\", "/")
 
-        r = cli("art", "review", "preview", rel("dot.png"), "--out", rel("look.png"), "--scale", "8")
+        r = cli("art", "review", "preview", rel("dot.png"), "--out", rel("look.png"), "--scale", "8",
+                cwd=scratch)
         out = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
         check("cli.py art review preview makes the picture the eye looks at",
               out.get("ok") and os.path.isfile(look_path), (r.stderr or r.stdout)[:300])
@@ -173,27 +246,27 @@ def test_cli(scratch):
             f.write("a red square\n")
         record = ["art", "passlog", rel("pass.json"), "add", "--sheet", "dot", "--iteration", "1",
                   "--prompt-file", rel("prompt.txt"), "--seed", "6000", "--image", "dot.png"]
-        r = cli(*record, "--eye", "identity=5", "--verdict", "pass")
+        r = cli(*record, "--eye", "identity=5", "--verdict", "pass", cwd=scratch)
         out = json.loads(r.stdout)
         check("the pass log refuses a pass whose eye scores are not all there and at least 4",
               not out.get("ok") and "a pass is a vision verdict" in out.get("stderr", ""),
               (r.stderr or r.stdout)[:300])
         eyes = [w for c in ("identity", "orientation", "composition", "palette", "detail")
                 for w in ("--eye", c + "=5")]
-        r = cli(*record, *eyes, "--verdict", "pass", "--pick")
+        r = cli(*record, *eyes, "--verdict", "pass", "--pick", cwd=scratch)
         out = json.loads(r.stdout)
         check("a pass given in full is recorded, and named the pick",
               out.get("ok") and os.path.isfile(os.path.join(scratch, "pass.json"))
               and "the pick" in out.get("stdout", ""), (r.stderr or r.stdout)[:300])
     finally:
-        shutil.rmtree(os.path.join(ROOT, "games", "selftest_tmp"), ignore_errors=True)
+        shutil.rmtree(os.path.join(scratch, "games"), ignore_errors=True)
 
 
 # ---------------------------------------------------------------- main
 
 def main():
-    scratch = os.path.join(ROOT, "build", "selftest")
-    os.makedirs(scratch, exist_ok=True)
+    test_no_kit()
+    scratch = tempfile.mkdtemp(prefix="gyrotron-selftest-")
     try:
         test_offline(scratch)
         test_cli(scratch)

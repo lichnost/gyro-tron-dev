@@ -80,6 +80,7 @@ private:
     bool evicted_ = false;   // the decoded images are gone - released for a game, or a load that failed - and wanted again
     int64_t last_retry_us_ = 0;   // a failed reload retries at most every 2 s, not per frame
     int retry_failures_ = 0;      // consecutive failed reloads; paces the retry backoff
+    bool attempted_ = false;      // a load has been tried; the pace applies to retries, not to the first try
     uint32_t storage_gen_ = 0;
 };
 

@@ -90,9 +90,55 @@ def _find_root():
 
 
 ROOT = _find_root()
-OUT = os.path.join(ROOT, "build", "emu")
+
+
+def _find_project(root):
+    """Where the games and the build land. GYROTRON_PROJECT wins, then the nearest
+    gyrotron.toml above the working directory, then - inside the firmware tree - the
+    tree itself; outside any tree the working directory is the project. The tree the
+    console's sources come from is never pinned as the workspace of a foreign
+    repository: objects, saves and screenshots belong beside the game being run."""
+    proj = os.environ.get("GYROTRON_PROJECT")
+    if proj:
+        return os.path.abspath(proj)
+    d = os.getcwd()
+    for _ in range(8):
+        if os.path.isfile(os.path.join(d, "gyrotron.toml")):
+            return d
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+    cwd = os.getcwd()
+    if cwd.upper().startswith(root.upper()):
+        return root
+    return cwd
+
+
+PROJECT = _find_project(ROOT)
+OUT = os.path.join(PROJECT, "build", "emu")
+
+
+def games_dir():
+    """The project's games folder, as the project marker names it (`games = "."` is a
+    repository that keeps its game folders at its root); `games` without a marker."""
+    import re
+    name = "games"
+    try:
+        with open(os.path.join(PROJECT, "gyrotron.toml"), encoding="utf-8") as f:
+            m = re.search(r'^\s*games\s*=\s*"([^"]+)"', f.read(), re.M)
+        if m:
+            name = m.group(1)
+    except OSError:
+        pass
+    return os.path.normpath(os.path.join(PROJECT, name))
 SCREEN = 466
 BTN_B = 2
+
+
+def rel(path):
+    """A printed path, relative to the project - where the person running this works."""
+    return os.path.relpath(path, PROJECT)
 
 # The console's sources that a game stands on, compiled unchanged.
 CONSOLE_SOURCES = [
@@ -238,15 +284,16 @@ def build(game, force=False, verbose=False, extra_defines=()):
         defines += [SCREENS[game]]
         game_sources = [os.path.join(ROOT, s) for s in SCREEN_SOURCES.get(game, SCREEN_SOURCES["default"])]
     else:
-        game_dir = os.path.join(ROOT, "games", game)
+        game_dir = os.path.join(games_dir(), game)
         if not os.path.isdir(game_dir):
             sys.exit(f"no such game: games/{game} (or one of {', '.join(SCREENS)})")
         # Recursive, matching tools/mktat.py: a game may keep sources in subfolders
         # (e.g. a vendored emulator core under games/<id>/).
         game_sources = sorted(glob.glob(os.path.join(game_dir, "**", "*.c"), recursive=True))
         if not game_sources:
-            # A GB ROM-cartridge descriptor (kits/gbboy/tools/gbmake.py) carries no sources: its code
-            # is the template game's, and its ROM arrives as an asset (see Console below).
+            # A typed package (game.json with a "type") carries no sources of its own:
+            # its code is the kit's template game's, and the rest arrives as assets
+            # (see Console below). The kit is the SDK's business, not the project's.
             with open(os.path.join(game_dir, "game.json")) as f:
                 base = json.load(f).get("template")
             if not base:
@@ -372,7 +419,7 @@ def build(game, force=False, verbose=False, extra_defines=()):
         lines = [l for l in (r.stdout + r.stderr).splitlines() if "error" in l.lower() or "unresolved" in l.lower()]
         sys.exit("\n".join(lines[:40]) or (r.stdout + r.stderr))
     if verbose:
-        print(f"built {os.path.relpath(lib, ROOT)} in {time.time() - t0:.1f} s")
+        print(f"built {rel(lib)} in {time.time() - t0:.1f} s")
     return lib
 
 
@@ -405,6 +452,19 @@ def load_tat(path):
             sys.exit(r.stdout + r.stderr)
     r = subprocess.run([exe, path])
     return r.returncode
+
+
+def pack_hook(kind):
+    """The kit's packer module for a typed package: kits/<type>/tools/pack.py, found in
+    the SDK the emulator is built against. The kit owns the format; the base tools know
+    only the module."""
+    pack_py = os.path.join(ROOT, "kits", kind, "tools", "pack.py")
+    if not os.path.isfile(pack_py):
+        sys.exit(f"no packer for type {kind!r} under kits/")
+    if os.path.dirname(pack_py) not in sys.path:
+        sys.path.insert(0, os.path.dirname(pack_py))
+    import pack
+    return pack
 
 
 # ---------------------------------------------------------------------------- the console
@@ -465,11 +525,13 @@ class Console:
         if fresh and os.path.exists(save):
             os.remove(save)
         L.emu_options(save.encode(), seed, 1 if quiet else 0)
-        game_json = os.path.join(ROOT, "games", game, "game.json")
+        # A console screen has no game folder; its meta stays empty.
+        game_dir = None if game in SCREENS else os.path.join(games_dir(), game)
+        game_json = os.path.join(game_dir, "game.json") if game_dir else ""
         meta = json.load(open(game_json)) if os.path.exists(game_json) else {}
         self._assets = []   # kept alive: the library holds pointers into them
         overrides = dict(assets)   # name -> path: stand-in files for the packaged ones
-        for path in sorted(glob.glob(os.path.join(ROOT, "games", game, "assets", "*"))):
+        for path in sorted(glob.glob(os.path.join(game_dir or "", "assets", "*"))):
             name = os.path.basename(path)
             if name in overrides:
                 path = overrides.pop(name)
@@ -480,17 +542,21 @@ class Console:
             data = open(path, "rb").read()
             self._assets.append(data)
             L.emu_add_asset(name.encode(), data, len(data))
-        # A ROM-cartridge descriptor keeps its ROM out of the repo: kits/gbboy/tools/gbmake.py caches
-        # it as build/roms/<id>.rom, and it is handed over under the name the template's code
-        # asks for ("rom.gb"). --asset rom.gb=... still wins, for probing other dumps.
-        if meta.get("template") and meta.get("rom") and not any(n == "rom.gb" for n, _ in assets):
-            cache = os.path.join(ROOT, "build", "roms", json.load(open(game_json))["id"] + ".rom")
-            if not os.path.exists(cache):
-                sys.exit(f"no ROM cached for {game}: run python kits/gbboy/tools/gbmake.py {game} first "
-                         f"(or pass --asset rom.gb=<path>)")
-            data = open(cache, "rb").read()
-            self._assets.append(data)
-            L.emu_add_asset(b"rom.gb", data, len(data))
+        # A typed package keeps what it packages out of its folder - the kit's packer
+        # fetches and caches it under the project's build/ (gitignored). The kit names the files the
+        # template's code asks for; this base tool never does. --asset <name>=... still
+        # wins, for probing other files.
+        if meta.get("type"):
+            hook = pack_hook(meta["type"])
+            for name, path in hook.extra_assets(game_dir):
+                if any(n == name for n, _ in assets):
+                    continue
+                if not os.path.exists(path):
+                    sys.exit(f"{game}: {name} is not cached - run the {meta['type']} kit's "
+                             f"packer for it first (or pass --asset {name}=<path>)")
+                data = open(path, "rb").read()
+                self._assets.append(data)
+                L.emu_add_asset(name.encode(), data, len(data))
         if not L.emu_begin():
             sys.exit("the console would not start")
         self.name = L.emu_game_name().decode()
@@ -731,7 +797,7 @@ class Console:
                 w.setsampwidth(2)
                 w.setframerate(self.audio_rate)
                 w.writeframes(bytes(self.audio))
-            print(f"  audio: {len(self.audio) // 2 / self.audio_rate:.1f} s -> {os.path.relpath(path, ROOT)}")
+            print(f"  audio: {len(self.audio) // 2 / self.audio_rate:.1f} s -> {rel(path)}")
         self.lib.emu_end()
 
 
@@ -903,7 +969,7 @@ def run_script(console, script, out_dir):
             img = console.image(corner=(14, 14, 28))
             img.save(path)
             shots.append(img)
-            print(f"  {console.time:6.2f} s  {os.path.relpath(path, ROOT)}")
+            print(f"  {console.time:6.2f} s  {rel(path)}")
         elif op == "sheet":
             path = a[0] if os.path.isabs(a[0]) else os.path.join(out_dir, a[0])
             cols = min(4, len(shots)) or 1
@@ -913,7 +979,7 @@ def run_script(console, script, out_dir):
             for i, img in enumerate(shots):
                 sheet.paste(img.resize((cell - 2, cell - 2), Image.NEAREST), ((i % cols) * cell + 1, (i // cols) * cell + 1))
             sheet.save(path)
-            print(f"  sheet of {len(shots)}: {os.path.relpath(path, ROOT)}")
+            print(f"  sheet of {len(shots)}: {rel(path)}")
         else:
             sys.exit(f"don't know how to '{step}'")
 
@@ -1000,7 +1066,7 @@ def play(console, zoom=1.0, record=None):
             state["shot"] += 1
             path = os.path.join(OUT, console.game, f"shot-{state['shot']:02d}.png")
             console.image(corner=(14, 14, 28)).save(path)
-            print("saved", os.path.relpath(path, ROOT))
+            print("saved", rel(path))
 
     root.bind("<KeyPress>", key_down)
     root.bind("<KeyRelease>", lambda e: state["keys"].discard(e.keysym.lower()))
@@ -1098,7 +1164,7 @@ def main():
     if args.cmd == "load":
         p = args.package
         if not os.path.exists(p) and not os.path.splitext(p)[1]:
-            p = os.path.join(ROOT, "build", p + ".tat")   # a game id: what mktat installs
+            p = os.path.join(PROJECT, "build", p + ".tat")   # a game id: what mktat installs
         if not os.path.exists(p):
             sys.exit(f"no such package: {args.package}"
                      + ("" if os.path.splitext(args.package)[1]

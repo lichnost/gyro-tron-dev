@@ -6,16 +6,20 @@ tool surface for an agent (or a human) - the same operations, the same arguments
 one JSON result printed to stdout. The implementations live in toolkit.py beside it,
 so each step exists in exactly one place.
 
-The root is found the same way every tool here finds it: walking up from the working
-directory, then from this plugin's own location (marker: tools/mktat.py plus
-components/tat_api), GYROTRON_ROOT wins, and with no firmware tree anywhere above,
-this clone's sdk/ is the root. All paths are relative to that root.
+Two roots: the SDK (the toolchain) and the project (the games and the build) - see
+toolkit.py for how each is found. Every result names both as absolute paths.
+`init` makes a directory the project, so a game developed outside a firmware tree
+stays in its own repository and the plugin is never written into.
 """
 
 import argparse
 import json
 import os
 import sys
+
+# Before toolkit (and anything else) imports: no __pycache__/ in the plugin - the
+# plugin, and the host's cached copy of it, are read-only.
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import toolkit  # noqa: E402
@@ -25,14 +29,17 @@ def build_parser():
     ap = argparse.ArgumentParser("cli.py", description="Gyro-Tron dev toolkit")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("new", help="a working tilt-game skeleton in games/<id>/")
+    p = sub.add_parser("init", help="make a directory the project (gyrotron.toml + AGENTS.md)")
+    p.add_argument("dir", nargs="?", help="the project's root (default: the working directory)")
+
+    p = sub.add_parser("new", help="a working tilt-game skeleton in the project's games folder")
     p.add_argument("id")
     p.add_argument("name", help="launcher name, max 23 chars, conventionally ALL CAPS")
     p.add_argument("author", help="max 23 chars")
     p.add_argument("--accent", nargs=3, type=int, metavar=("R", "G", "B"),
                    default=[60, 220, 120], help="[r,g,b] launcher accent colour")
 
-    sub.add_parser("list", help="the games in games/, plus what the toolchain can do")
+    sub.add_parser("list", help="the project and its games, plus what the toolchain can do")
 
     p = sub.add_parser("compile", help="build for the PC emulator - the fastest honest check")
     p.add_argument("game_id")
@@ -57,7 +64,7 @@ def build_parser():
     p.add_argument("--golden-tol", type=int, default=0,
                    help="per-channel pixel tolerance (0 = exact; the emulator is deterministic)")
 
-    p = sub.add_parser("build", help="pack games/<id> into build/<id>.tat and validate it")
+    p = sub.add_parser("build", help="pack the game into the project's build/<id>.tat and validate it")
     p.add_argument("game_id")
     p.add_argument("--skin", help="folder of files that replace the game's assets at pack time")
 
@@ -83,7 +90,7 @@ def build_parser():
     p = sub.add_parser("art", help="one of the art route's tools (tools/art/), run as it is")
     p.add_argument("tool", nargs="?", help="finish, icon, mkpalette, review, downscale, passlog")
     p.add_argument("args", nargs=argparse.REMAINDER, metavar="...",
-                   help="the tool's own arguments; paths are relative to the root")
+                   help="the tool's own arguments; paths are relative to the project")
 
     sub.add_parser("constraints", help="print the platform's hard-rules digest")
 
@@ -93,22 +100,30 @@ def build_parser():
 def main():
     a = vars(build_parser().parse_args())
     cmd = a.pop("cmd")
-    toolkit.find_root()
+    toolkit.find_sdk()
+    toolkit.find_project()
     if cmd == "constraints":
         print(toolkit.constraints_text())
         return
     if a.get("env"):  # the CLI takes K=V words; the implementation takes a dict
         a["env"] = dict(kv.split("=", 1) for kv in a["env"])
     run = {
-        "new": toolkit.create_game, "list": toolkit.list_games,
+        "init": toolkit.init_project, "new": toolkit.create_game, "list": toolkit.list_games,
         "compile": toolkit.compile_game, "shot": toolkit.screenshot,
         "build": toolkit.build_package, "validate": toolkit.validate_package,
         "install": toolkit.install_to_watch, "log": toolkit.get_log,
         "watch": toolkit.watch_control, "art": toolkit.art_tool,
     }[cmd]
+    res = run(a)
+    # Every result names where the work went, so an agent never infers it: which SDK
+    # answered (two copies of the plugin can live on one machine) and which project
+    # received the files.
+    if isinstance(res, dict):
+        res.setdefault("sdk", toolkit.ROOT.replace("\\", "/"))
+        res.setdefault("project", toolkit.PROJECT.replace("\\", "/"))
     # A console on a code page that cannot name every path (cp1251 on a Russian Windows)
     # would raise on the print; the replacement character is the honest output.
-    out = json.dumps(run(a), indent=2, ensure_ascii=False)
+    out = json.dumps(res, indent=2, ensure_ascii=False)
     sys.stdout.buffer.write(out.encode("utf-8", errors="replace") + b"\n")
 
 

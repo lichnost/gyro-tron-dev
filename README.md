@@ -3,7 +3,10 @@
 An agent toolkit for the Gyro-Tron watch: skills plus a command-line toolchain that
 carry a game from an idea to an installable `.tat` package — design, C against
 `tat/tat_api.h`, compile, screenshot-test in the deterministic emulator, package,
-validate, install to a real watch over USB.
+validate, install to a real watch over USB. The Gyro-Tron firmware itself is a separate
+project — a closed-source but freely redistributable continuation of
+[PartiallyFrozen/tilt-a-tron](https://github.com/PartiallyFrozen/tilt-a-tron), the
+repository where the watch, the browser installer and the first games were built.
 
 The `sdk/` directory is a self-sufficient snapshot of the toolchain: the API header and
 its host, the engine and console sources the emulator compiles a game against, the

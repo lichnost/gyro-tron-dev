@@ -39,6 +39,9 @@ elsewhere on disk; the installed copy is the toolchain.
 5. `cli.py watch --rescan` - after an out-of-band install, makes the launcher
    re-read the games folder on the home screen (needs firmware with the `rescan=1`
    control word; older firmware needs a reboot instead).
+6. `cli.py uninstall <id>` - remove an installed package from the watch (deletes
+   `Games/<id>.tat` over the link; the carousel drops it on the next home screen).
+   Factory games live inside the firmware and are not uninstallable this way.
 
 Note which steps the firmware actually supports: `rescan`/`reboot` and the script
 words beyond the emulator's set need a recent firmware. A `bad request` from the watch

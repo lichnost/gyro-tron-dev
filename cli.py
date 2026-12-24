@@ -75,6 +75,10 @@ def build_parser():
     p.add_argument("path")
     p.add_argument("--port", help="serial port (auto-detected when omitted)")
 
+    p = sub.add_parser("uninstall", help="remove an installed game from a connected watch by id")
+    p.add_argument("game_id")
+    p.add_argument("--port", help="serial port (auto-detected when omitted)")
+
     p = sub.add_parser("log", help="the tail of a connected watch's log over USB")
     p.add_argument("--port")
 
@@ -112,7 +116,8 @@ def main():
         "init": toolkit.init_project, "new": toolkit.create_game, "list": toolkit.list_games,
         "compile": toolkit.compile_game, "shot": toolkit.screenshot,
         "build": toolkit.build_package, "validate": toolkit.validate_package,
-        "install": toolkit.install_to_watch, "log": toolkit.get_log,
+        "install": toolkit.install_to_watch, "uninstall": toolkit.uninstall_game,
+        "log": toolkit.get_log,
         "watch": toolkit.watch_control, "art": toolkit.art_tool,
     }[cmd]
     res = run(a)

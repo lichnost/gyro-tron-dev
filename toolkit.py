@@ -894,6 +894,56 @@ def install_to_watch(a):
     return out
 
 
+def uninstall_game(a):
+    """The reverse of install_to_watch: delete Games/<id>.tat over the link. The launcher's
+    storage-generation check drops the game from the carousel on the next home screen, the
+    same way an install adds one - no rescan or reboot needed. Factory games live inside the
+    firmware, not in /data/Games, so they are not uninstallable from here."""
+    game_id = a["game_id"]
+    remote = f"Games/{game_id}.tat"
+    tatlink = _tatlink()
+    try:
+        ports = [a["port"]] if a.get("port") else tatlink.find_watch()
+    except Exception as e:
+        return {"ok": False, "error": f"no serial ports: {e!r}", "diagnostics": _watch_diagnostics()}
+    last = "no watch found"
+    for port in ports:
+        try:
+            w = tatlink.Watch(port)
+        except Exception as e:
+            last = f"{port}: {e}"
+            continue
+        try:
+            stored = [e["name"] for e in w.fs_list("Games")
+                      if e["name"].lower() == f"{game_id}.tat".lower()]
+            if not stored:
+                names = sorted(e["name"] for e in w.fs_list("Games"))
+                w.close()
+                return {"ok": False, "error": f"{remote} is not on the watch", "games": names}
+            w.fs_delete(remote)
+            left = [e for e in w.fs_list("Games")
+                    if e["name"].lower() == f"{game_id}.tat".lower()]
+            w.close()
+            if left:
+                return {"ok": False, "error": f"{remote} is still on the watch after the delete"}
+            return {"ok": True, "via": f"usb:{port}", "removed": remote}
+        except Exception as e:
+            last = f"{port}: {e}"
+            try:
+                w.close()
+            except Exception:
+                pass
+    diag = _watch_diagnostics()
+    out = {"ok": False, "error": last, "hint": ("Uninstall failed. Is the watch connected over "
+                                                "USB and not mid-something? Try again, or check "
+                                                "with `tatlink.py --ls`.")}
+    if diag.get("serial_ports") == []:
+        out["hint"] += (" No serial ports at all - check the cable and whether the "
+                        "watch is awake.")
+    out["diagnostics"] = diag
+    return out
+
+
 def hw_debug(*args, timeout=120):
     r = py(p("tools", "hw_debug.py"), *args, timeout=timeout)
     return {"ok": r["returncode"] == 0, "stdout": r["stdout"], "stderr": r["stderr"]}

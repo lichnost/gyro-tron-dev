@@ -51,6 +51,7 @@ project; every result names the project and the sdk it used.
 | `build <id> [--skin DIR]` | pack into the project's `build/<id>.tat`, check the frozen export list, validate |
 | `validate <path>` | magic, CRCs, api version, icon of a `.tat` |
 | `install <path> [--port P]` | validate + install to a connected watch over USB (pyserial only) |
+| `uninstall <game_id> [--port P]` | remove an installed game from a connected watch by id (factory games live in the firmware and are not uninstallable) |
 | `log [--port P]` | the tail of a connected watch's log over USB |
 | `watch [--port P]` | drive the watch: `--game`, `--script`, `--shot`, `--rescan`, `--reboot`, `--serial` |
 | `art <tool> ...` | one of the art route's tools under `tools/art/` (`finish`, `icon`, `mkpalette`, `review`, `downscale`, `passlog`), run as it is; paths are relative to the project |

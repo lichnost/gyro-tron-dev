@@ -1,12 +1,12 @@
 # gyro-tron-dev
 
-An agent toolkit for the Gyro-Tron watch: skills plus a command-line toolchain that
+An agent toolkit for the Gyro-Tron pendant: skills plus a command-line toolchain that
 carry a game from an idea to an installable `.tat` package — design, C against
 `tat/tat_api.h`, compile, screenshot-test in the deterministic emulator, package,
-validate, install to a real watch over USB. The Gyro-Tron firmware itself is a separate
+validate, install to a real pendant over USB. The Gyro-Tron firmware itself is a separate
 project — a closed-source but freely redistributable continuation of
 [PartiallyFrozen/tilt-a-tron](https://github.com/PartiallyFrozen/tilt-a-tron), the
-repository where the watch, the browser installer and the first games were built.
+repository where the pendant, the browser installer and the first games were built.
 
 The `sdk/` directory is a self-sufficient snapshot of the toolchain: the API header and
 its host, the engine and console sources the emulator compiles a game against, the
@@ -53,10 +53,10 @@ project; every result names the project and the sdk it used.
 | `shot <id> "<script>"` | run headless and capture screenshots (`--seed`, `--fresh`, `--define`, `--env K=V`, `--asset NAME=PATH`, `--golden`, `--update-golden`, `--golden-tol`) |
 | `build <id> [--skin DIR]` | pack into the project's `build/<id>.tat`, check the frozen export list, validate |
 | `validate <path>` | magic, CRCs, api version, icon of a `.tat` |
-| `install <path> [--port P]` | validate + install to a connected watch over USB (pyserial only) |
-| `uninstall <game_id> [--port P]` | remove an installed game from a connected watch by id (factory games live in the firmware and are not uninstallable) |
-| `log [--port P]` | the tail of a connected watch's log over USB |
-| `watch [--port P]` | drive the watch: `--game`, `--script`, `--shot`, `--rescan`, `--reboot`, `--serial` |
+| `install <path> [--port P]` | validate + install to a connected pendant over USB (pyserial only) |
+| `uninstall <game_id> [--port P]` | remove an installed game from a connected pendant by id (factory games live in the firmware and are not uninstallable) |
+| `log [--port P]` | the tail of a connected pendant's log over USB |
+| `watch [--port P]` | drive the pendant: `--game`, `--script`, `--shot`, `--rescan`, `--reboot`, `--serial` |
 | `art <tool> ...` | one of the art route's tools under `tools/art/` (`finish`, `icon`, `mkpalette`, `review`, `downscale`, `passlog`), run as it is; paths are relative to the project |
 | `constraints` | print the platform's hard-rules digest |
 
@@ -110,7 +110,7 @@ the art route that produces the final set from them (a free local prompt pass ju
 by a person, a paid Pixel Lab render from that picture as init, the widest palette the
 renders need, a classical finishing; `references/art-*.md` carry it);
 `gyrotron-prod` — milestones, the scope check, the readiness check; `gyrotron-ship` —
-package, validate, install; `gyrotron-hw` — a real watch over USB;
+package, validate, install; `gyrotron-hw` — a real pendant over USB;
 `gyrotron-playtester` — the independent black-box pass a gameplay/UI change ships
 with (plays the final build as a player, files findings, never fixes game code);
 `gyrotron-reviewer` — the read-only correctness review before a push, with the
@@ -138,13 +138,13 @@ What must be preinstalled, by step:
 | everything | Python 3.8+ with `pillow` and `numpy` | the icon, the golden compare, the art tools; 3.12 is what the toolkit is tested on. `pyserial` is needed by `install`/`log`/`watch` only |
 | `compile`, `shot` | a C/C++ compiler | MinGW-w64 gcc (WinLibs) or clang preferred; MSVC also works and is found automatically — but it emits non-UTF-8 diagnostics on a Russian-locale Windows, which is one more reason gcc is the preferred one |
 | `build` (`.tat` packaging) | the xtensa toolchain | **optional** — nothing else needs it. Looked for in `C:\Espressif\tools\xtensa-esp-elf` or `~/.espressif` (ESP-IDF's Windows offline installer puts it there) |
-| `install`, `log`, `watch` | a watch over USB; `pyserial` in the same Python | **optional** until a real watch is the target |
+| `install`, `log`, `watch` | a pendant over USB; `pyserial` in the same Python | **optional** until a real pendant is the target |
 
 The art route's paid pass also needs `PIXELLAB_TOKEN` in the environment, and its
 local pass a running local image model - both only when art is produced; everything
 else works without them.
 
-An install reports the stored path and size; what actually reached the watch is in
+An install reports the stored path and size; what actually reached the pendant is in
 its log: `cli.py log` shows `link: stored /data/Games/<id>.tat` for a package the
 console accepted.
 
@@ -159,7 +159,7 @@ write into. A game outside this tree is developed in its own repository: run
 
 ## When a game hangs at the boot splash
 
-A black screenshot while the watch still answers — the log, the status, injected
+A black screenshot while the pendant still answers — the log, the status, injected
 input all work — means the game task never started, not that the game is slow. The
 game task needs a contiguous block of internal RAM for its stack, the same pool Wi-Fi,
 the HTTP server and the USB driver allocate from; a boot whose allocations left no such

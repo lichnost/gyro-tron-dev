@@ -54,11 +54,9 @@ the docs).
   (xtensa toolchain needed); `python cli.py validate <path>` checks a package
   without one.
 - `python sdk/tools/hw_debug.py --port COM4 ...` drives a real watch; needs pyserial.
-- `python cli.py install <path>` installs through `gyrotron-manager` — on PATH, or
-  published to the user tools folder (`~/.gyro-tron-dev/tools`) by `setup.ps1` /
-  `setup.sh`. The app is a GUI binary and prints nothing, so the command reports only
-  success or failure: confirm the install in `cli.py log`
-  (`link: stored /data/Games/<id>.tat`), never by the empty output alone.
+- `python cli.py install <path>` installs over USB through the link protocol
+  (pyserial only; no manager binary, no dotnet). It reports the stored path and size;
+  confirm the install in `cli.py log` (`link: stored /data/Games/<id>.tat`).
 - There is no hosted CI here: run the self-test yourself before reporting a change to
   `cli.py`, `toolkit.py` or `skills/` as done.
 

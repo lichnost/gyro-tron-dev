@@ -20,7 +20,6 @@ import argparse
 import json
 import os
 import re
-import shutil
 import socket
 import struct
 import subprocess
@@ -323,23 +322,30 @@ def serial_capture(port, query, seconds):
 
 
 def install(watch, path):
-    """The manager CLI does the install - never a second implementation. Its output is
-    captured because the GUI-subsystem binary otherwise loses it on Windows."""
+    """Over the raw link, the same way the manager's Library.Install does it: the package
+    lands as Games/<id>.tat, CRC-checked by the firmware; the launcher's storage-generation
+    check picks the game up on the next home screen."""
     if not os.path.getsize(path):
         sys.exit(f"{path} is empty")
-    exe = shutil.which("gyrotron-manager")
-    cmd = [exe] if exe else ["dotnet", "run", "--project", "app/GyroTron.Manager", "--"]
-    watch.w.close()   # the manager opens the port itself, and only one side can hold it
-    r = subprocess.run(cmd + ["install", path], capture_output=True, text=True, errors="replace")
-    print(r.stdout + r.stderr, end="", flush=True)
-    if r.returncode:
-        sys.exit(f"install failed ({r.returncode})")
+    data = open(path, "rb").read()
+    remote = f"Games/{os.path.basename(path)}"
+    try:
+        watch.w.fs_mkdir("Games")
+    except RuntimeError:
+        pass   # the folder exists on every flashed watch; the firmware says so
+    try:
+        watch.w.fs_delete(remote)
+    except RuntimeError:
+        pass   # a fresh install, nothing to replace
+    watch.w.fs_put(remote, data,
+                   progress=lambda done, total: print(f"  {done}/{total} bytes", end="\r", flush=True))
+    print(f"stored {remote}, {len(data)} bytes")
 
 
 def verify_installed(watch, path):
-    """The manager stores a package as Games/<id>.tat and mktat names the file after the
-    package id, so the names line up - this guards against a truncated or vanished file
-    that a failed install leaves unnoticed."""
+    """A package is stored as Games/<id>.tat and mktat names the file after the package
+    id, so the names line up - this guards against a truncated or vanished file that a
+    failed install leaves unnoticed."""
     size = os.path.getsize(path)
     name = os.path.basename(path).lower()
     stored = [e for e in watch.w.fs_list("Games") if e["name"].lower() == name]
@@ -438,7 +444,7 @@ def main():
                     help="screenshot format for --shot (Wi-Fi); default delta")
     ap.add_argument("--log", action="store_true", help="print the tail of the watch's log (Wi-Fi or USB)")
     ap.add_argument("--out", default="build/hw-debug", help="where script shots land")
-    ap.add_argument("--install", metavar="FILE.tat", help="install via the manager CLI, verify the stored size (USB)")
+    ap.add_argument("--install", metavar="FILE.tat", help="install over USB, verify the stored size")
     ap.add_argument("--rescan", action="store_true", help="make the launcher re-read the games folder")
     ap.add_argument("--reboot", action="store_true", help="restart the console (runs last)")
     ap.add_argument("--retry", type=int, default=3, help="--game: attempts, re-resolving the carousel each time")
@@ -474,7 +480,6 @@ def main():
         if args.host:
             sys.exit("--install works over USB")
         install(watch, args.install)
-        watch = open_watch(args)
         verify_installed(watch, args.install)
 
     if args.rescan:

@@ -35,10 +35,10 @@ runs first.
    leave the `.tat` unbuilt rather than claiming success.
 4. `cli.py validate <path>` - magic, CRCs, api version, icon. Must be `ok: true`.
 5. `cli.py install <path>` - optional, only when the user has a watch attached.
-   On failure report the tool's hint and diagnostics (manager found or not, serial ports
-   seen - usually: plug in the watch, run `gyrotron-manager list`). With the watch
-   attached, close the chain from the **gyrotron-hw** skill: launch by id, a screenshot,
-   `cli.py log` - and report what only that run could answer.
+   Installs over USB directly (pyserial only). On failure report the tool's hint and
+   diagnostics (serial ports seen - usually: plug in the watch and check it is awake).
+   With the watch attached, close the chain from the **gyrotron-hw** skill: launch by
+   id, a screenshot, `cli.py log` - and report what only that run could answer.
 6. **Flip the status**: a finished game is `"production"` in game.json (drop the field or
    set it explicitly). `"dev"` keeps a game out of bulk build/install sweeps, so shipping
    while still dev means the next "install the new games" pass silently skips it.

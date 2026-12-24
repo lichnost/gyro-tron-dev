@@ -37,8 +37,6 @@ import tatref
 ROOT = os.environ.get("GYROTRON_SDK") or ""
 PROJECT = ""
 EMU_SPECIAL = ("@boot", "@power", "@hold", "@home", "@update")
-# The user-level tools folder the setup scripts publish the manager into.
-USER_TOOLS = os.path.join(os.path.expanduser("~"), ".gyro-tron-dev", "tools")
 
 
 # ---------------------------------------------------------------- the roots
@@ -797,21 +795,20 @@ def validate_package(a):
     return out
 
 
+def _tatlink():
+    """The link client - sdk/tools/tatlink.py in the exported SDK, tools/tatlink.py in
+    the firmware tree. Imported lazily: ROOT is only resolved once a command needs it."""
+    tools = p("tools")
+    if os.path.isfile(os.path.join(tools, "tatlink.py")) and tools not in sys.path:
+        sys.path.insert(0, tools)
+    import tatlink
+    return tatlink
+
+
 def _watch_diagnostics():
-    """Best-effort facts for install failures: where a manager was looked for, which
-    serial ports exist (a watch on USB shows up as one - when pyserial is installed,
-    which it need not be)."""
+    """Best-effort facts for install failures: which serial ports exist (a watch on USB
+    shows up as one - when pyserial is installed, which it need not be)."""
     diag = {}
-    exe = shutil.which("gyrotron-manager")
-    diag["manager_on_path"] = exe or None
-    for name in ("gyrotron-manager.exe", "gyrotron-manager"):
-        cand = os.path.join(USER_TOOLS, name)
-        if os.path.isfile(cand):
-            diag["manager_published"] = cand
-            break
-    else:
-        diag["manager_published"] = None
-    diag["dotnet"] = shutil.which("dotnet") or None
     try:
         from serial.tools.list_ports import comports
         ports = [p.device for p in comports()]
@@ -837,32 +834,63 @@ def install_to_watch(a):
     if not v.get("ok", False):
         return {"error": "package failed validation; fix before installing", "validation": v}
 
+    # The manager's Library.Install over the raw link: the package lands as
+    # Games/<id>.tat and the launcher's storage-generation check picks it up on the
+    # next home screen - no rescan or reboot needed.
+    tatlink = _tatlink()
+    remote = f"Games/{v['id']}.tat"
+    data = open(path, "rb").read()
+    try:
+        ports = [a["port"]] if a.get("port") else tatlink.find_watch()
+    except Exception as e:
+        return {"ok": False, "error": f"no serial ports: {e!r}", "diagnostics": _watch_diagnostics()}
+    last = "no watch found"
+    for port in ports:
+        try:
+            w = tatlink.Watch(port)
+        except Exception as e:
+            last = f"{port}: {e}"
+            continue
+        try:
+            hello = w.hello()
+            wmaj, wmin = hello["api"]
+            if v["api"]["major"] != wmaj or v["api"]["minor"] > wmin:
+                w.close()
+                return {"ok": False,
+                        "error": (f"package needs game API {v['api']['major']}.{v['api']['minor']}; "
+                                  f"this watch has {wmaj}.{wmin} (firmware {hello['firmware']})")}
+            try:
+                w.fs_mkdir("Games")
+            except RuntimeError:
+                pass   # the folder exists on every flashed watch; the firmware says so
+            try:
+                w.fs_delete(remote)
+            except RuntimeError:
+                pass   # a fresh install, nothing to replace
+            w.fs_put(remote, data)
+            stored = [e for e in w.fs_list("Games") if e["name"].lower() == f"{v['id']}.tat".lower()]
+            w.close()
+            if not stored:
+                return {"ok": False, "error": f"{remote} is not on the watch after the install"}
+            if stored[0]["size"] != len(data):
+                return {"ok": False, "error": (f"{remote} is {stored[0]['size']} bytes on the "
+                                               f"watch, expected {len(data)}")}
+            return {"ok": True, "via": f"usb:{port}", "stored": remote,
+                    "bytes": stored[0]["size"], "firmware": hello["firmware"]}
+        except Exception as e:
+            last = f"{port}: {e}"
+            try:
+                w.close()
+            except Exception:
+                pass
     diag = _watch_diagnostics()
-    exe = diag["manager_on_path"] or diag["manager_published"]
-    if exe:
-        r = run([exe, "install", path], timeout=300)
-        out = {"ok": r["returncode"] == 0, "via": exe.replace("\\", "/"),
-               "stdout": r["stdout"], "stderr": r["stderr"]}
-    else:
-        # No `dotnet run --project` fallback on purpose: it compiles bin/ and obj/
-        # inside the SDK, and the plugin is read-only.
-        return {"ok": False,
-                "hint": "No gyrotron-manager found. Publish it once with the setup "
-                        "script (setup.ps1 / setup.sh) to the user tools folder "
-                        f"({USER_TOOLS}), or by hand: cd <sdk>/app/GyroTron.Manager && "
-                        "dotnet publish -c Release -r win-x64 -o <that folder>. "
-                        "Without it, install from the manager app GUI with the watch "
-                        "plugged in.",
-                "package": path.replace("\\", "/")}
-    if not out["ok"]:
-        ports = diag.get("serial_ports")
-        out["hint"] = ("Install failed. Is the watch connected over USB and not mid-something? "
-                       "gyrotron-manager list tells whether a watch answers at all.")
-        out["diagnostics"] = diag
-        if ports is not None and not ports:
-            out["hint"] += (" No serial ports at all - check the cable and whether the "
-                            "watch is awake, then retry or run .\\update.ps1 to build, "
-                            "install and verify in one go.")
+    out = {"ok": False, "error": last, "hint": ("Install failed. Is the watch connected over "
+                                               "USB and not mid-something? Try again, or check "
+                                               "with `tatlink.py --ls`.")}
+    if diag.get("serial_ports") == []:
+        out["hint"] += (" No serial ports at all - check the cable and whether the "
+                        "watch is awake.")
+    out["diagnostics"] = diag
     return out
 
 

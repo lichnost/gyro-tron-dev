@@ -50,14 +50,14 @@ project; every result names the project and the sdk it used.
 | `shot <id> "<script>"` | run headless and capture screenshots (`--seed`, `--fresh`, `--define`, `--env K=V`, `--asset NAME=PATH`, `--golden`, `--update-golden`, `--golden-tol`) |
 | `build <id> [--skin DIR]` | pack into the project's `build/<id>.tat`, check the frozen export list, validate |
 | `validate <path>` | magic, CRCs, api version, icon of a `.tat` |
-| `install <path>` | validate + install to a connected watch |
+| `install <path> [--port P]` | validate + install to a connected watch over USB (pyserial only) |
 | `log [--port P]` | the tail of a connected watch's log over USB |
 | `watch [--port P]` | drive the watch: `--game`, `--script`, `--shot`, `--rescan`, `--reboot`, `--serial` |
 | `art <tool> ...` | one of the art route's tools under `tools/art/` (`finish`, `icon`, `mkpalette`, `review`, `downscale`, `passlog`), run as it is; paths are relative to the project |
 | `constraints` | print the platform's hard-rules digest |
 
 Two roots, found separately. The **sdk** — the toolchain (`tools/`, `components/`,
-docs, the manager app) — is read-only: `GYROTRON_SDK` wins, then the firmware tree
+docs) — is read-only: `GYROTRON_SDK` wins, then the firmware tree
 above the working directory, then the clone's own `sdk/` (the standalone install
 carries the whole toolchain with it). The **project** — the games and the `build/` —
 is where the work lives and the only thing written: `GYROTRON_PROJECT` wins, then the
@@ -113,7 +113,7 @@ with (plays the final build as a player, files findings, never fixes game code);
 gates it verified and one verdict line; `pixellab-render` / `pixellab-touchup` —
 the render pass's API (paid; needs `PIXELLAB_TOKEN`). Each step is a `cli.py` command (see the table above); under the
 hood the CLI wraps the repo's own tools — `tools/emu/emu.py`, `tools/mktat.py`,
-`tools/hw_debug.py`, `tools/art/`, the manager app.
+`tools/hw_debug.py`, `tools/art/`.
 
 ## Prerequisites
 
@@ -131,19 +131,18 @@ What must be preinstalled, by step:
 
 | Step | Needs | Notes |
 |---|---|---|
-| everything | Python 3.8+ with `pillow` and `numpy` | the icon, the golden compare, the art tools; 3.12 is what the toolkit is tested on. `pyserial` is optional (port diagnostics) |
+| everything | Python 3.8+ with `pillow` and `numpy` | the icon, the golden compare, the art tools; 3.12 is what the toolkit is tested on. `pyserial` is needed by `install`/`log`/`watch` only |
 | `compile`, `shot` | a C/C++ compiler | MinGW-w64 gcc (WinLibs) or clang preferred; MSVC also works and is found automatically — but it emits non-UTF-8 diagnostics on a Russian-locale Windows, which is one more reason gcc is the preferred one |
 | `build` (`.tat` packaging) | the xtensa toolchain | **optional** — nothing else needs it. Looked for in `C:\Espressif\tools\xtensa-esp-elf` or `~/.espressif` (ESP-IDF's Windows offline installer puts it there) |
-| `install`, `log`, `watch` | a watch over USB and a published `gyrotron-manager` (the setup script publishes it to the user tools folder when `dotnet` SDK 8+ is present), or `gyrotron-manager` on PATH | **optional** until a real watch is the target |
+| `install`, `log`, `watch` | a watch over USB; `pyserial` in the same Python | **optional** until a real watch is the target |
 
 The art route's paid pass also needs `PIXELLAB_TOKEN` in the environment, and its
 local pass a running local image model - both only when art is produced; everything
 else works without them.
 
-The manager app is a GUI binary and prints nothing on its command line, so an install
-done through it reports only success or failure. What actually reached the
-watch is in its log: `cli.py log` shows `link: stored /data/Games/<id>.tat` for a package
-the console accepted.
+An install reports the stored path and size; what actually reached the watch is in
+its log: `cli.py log` shows `link: stored /data/Games/<id>.tat` for a package the
+console accepted.
 
 ## Working against the full firmware clone
 

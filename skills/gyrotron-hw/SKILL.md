@@ -16,10 +16,10 @@ exactly one driver, and no step of this loop needs Python or PowerShell detours.
 
 ## The chain
 
-1. `cli.py install <path>` - validate + install via the manager. Run through
-   `dotnet run` the manager prints nothing, so the tool answers only success or
-   failure: `cli.py log` shows `link: stored /data/Games/<id>.tat` once the watch has the
-   package. Then use `cli.py watch --game "<id>"` right after: the launch
+1. `cli.py install <path>` - validate + install over USB (needs only pyserial; no
+   manager binary, no dotnet). The tool answers success or failure with the stored
+   path and size: `cli.py log` shows `link: stored /data/Games/<id>.tat` once the
+   watch has the package. Then use `cli.py watch --game "<id>"` right after: the launch
    re-resolves the carousel by id at that moment (never trust an app number remembered
    from earlier - reinstalls reorder it). A freshly launched game is not ready for
    input at once - sync on its log line with `waitlog "<id>: ready"` before the first

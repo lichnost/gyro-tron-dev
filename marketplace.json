@@ -4,7 +4,7 @@
     {
       "name": "gyro-tron-dev",
       "source": "./",
-      "version": "0.19.0",
+      "version": "0.20.0",
       "description": "End-to-end Gyro-Tron game development: design, the art route from prompts to finished sheets, write C against tat_api.h, compile, screenshot-test in the emulator, build and validate .tat packages and install them to a watch.",
       "displayName": "Gyro-Tron Dev"
     }

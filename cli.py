@@ -73,6 +73,7 @@ def build_parser():
 
     p = sub.add_parser("install", help="validate + install a .tat to a connected watch")
     p.add_argument("path")
+    p.add_argument("--port", help="serial port (auto-detected when omitted)")
 
     p = sub.add_parser("log", help="the tail of a connected watch's log over USB")
     p.add_argument("--port")

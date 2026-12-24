@@ -19,8 +19,16 @@ Clone this repository. The toolkit needs nothing but the clone:
 git clone https://github.com/lichnost/gyro-tron-dev.git
 ```
 
-**As a plugin** (ZCode and other plugin-capable agents): install the clone as a plugin
-and you get the ten skills — each one teaches the workflow and names the `cli.py`
+**As a plugin** (ZCode and other plugin-capable agents): add this repository as a
+marketplace and install from it — the host keeps a cached copy per version, so a new
+release loads with a marketplace update:
+
+```
+/plugin marketplace add lichnost/gyro-tron-dev
+/plugin install gyro-tron-dev@gyro-tron-dev
+```
+
+The ten skills come with it — each one teaches the workflow and names the `cli.py`
 command for its step, so nothing is loaded into the model's context until the skill is
 opened.
 

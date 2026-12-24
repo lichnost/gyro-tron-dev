@@ -102,6 +102,58 @@ def test_no_kit():
         check(f"no kit material under {os.path.relpath(tree, HERE) or '.'}", not hits, "; ".join(hits[:6]))
 
 
+# ---------------------------------------------------------------- version gate
+
+# The host's plugin cache is keyed by the version string in .zcode-plugin/plugin.json,
+# so a code change without a bump never reaches a session however current the checkout
+# is. The gate pins the rule: editable code moved past the last vX.Y.Z tag -> the
+# version moved with it, and the root marketplace.json (the GitHub install surface)
+# carries the same number, not its own stale one.
+EDITABLE = ("cli.py", "toolkit.py", "tatref.py", "skills")
+
+
+def semver(text):
+    try:
+        return tuple(int(p) for p in text.split("."))
+    except ValueError:
+        return None
+
+
+def git_out(*args):
+    return subprocess.run(["git", "-C", HERE, *args], capture_output=True,
+                          text=True).stdout.strip()
+
+
+def test_version():
+    section("Version gate: the bump rule, the tag, the marketplace copy")
+    with open(os.path.join(HERE, ".zcode-plugin", "plugin.json"), encoding="utf-8") as f:
+        version = json.load(f)["version"]
+    sv = semver(version)
+    check(f"plugin.json version is semver ({version})", sv is not None and len(sv) == 3)
+
+    if subprocess.run(["git", "-C", HERE, "rev-parse", "--git-dir"],
+                      capture_output=True).returncode != 0:
+        check("git metadata available (the tag check runs in a clone)", False)
+        return
+    tags = [t for t in git_out("tag", "--list", "v*").splitlines() if semver(t[1:])]
+    if not tags:
+        check("a release tag exists (or this is the first release)", True)
+        return
+    last = max(tags, key=lambda t: semver(t[1:]))
+    changed = git_out("diff", "--name-only", f"{last}..HEAD", "--", *EDITABLE)
+    check(f"editable code past {last} comes with a version bump",
+          not changed or semver(version) > semver(last[1:]),
+          f"{len(changed.splitlines())} files changed under {', '.join(EDITABLE)}"
+          f" since {last}, version still {version}")
+
+    mp = os.path.join(HERE, "marketplace.json")
+    if os.path.isfile(mp):
+        with open(mp, encoding="utf-8") as f:
+            mp_version = json.load(f)["plugins"][0]["version"]
+        check("marketplace.json carries the same version", mp_version == version,
+              f"marketplace.json {mp_version} vs plugin.json {version}")
+
+
 # ---------------------------------------------------------------- 1. offline
 
 def test_offline(scratch):
@@ -265,6 +317,7 @@ def test_cli(scratch):
 # ---------------------------------------------------------------- main
 
 def main():
+    test_version()
     test_no_kit()
     scratch = tempfile.mkdtemp(prefix="gyrotron-selftest-")
     try:

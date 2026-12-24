@@ -25,10 +25,25 @@ the docs).
   exists in exactly one place. The self-test is the acceptance gate: `python
   selftest.py` after any change there. It runs in a temporary project directory and
   must leave nothing behind.
+- **Version every editable-code commit.** The plugin's only version is `version` in
+  `.zcode-plugin/plugin.json`, tagged `vX.Y.Z` here. A commit that touches `cli.py`,
+  `toolkit.py`, `tatref.py` or `skills/` bumps it in the same commit: patch for fixes and
+  wording, minor for a new command or skill, major for a removed or incompatible one.
+  Never reuse a number, not even for a revert. The root `marketplace.json` (what a
+  `/plugin marketplace add` of this repository reads) carries the same version, and the
+  release is the push of the tag: bump in the change commit, tag `vX.Y.Z` when it is
+  on master. The selftest's version gate enforces the bump and the marketplace sync.
+- **Why the bump is not optional:** the host runs a cached copy of the plugin keyed by
+  that version string. An unchanged version keeps serving the old copy — the change
+  never reaches a session, however current the checkout is — and a reused version may
+  serve a stale cached one. After a version moves, the plugin must be reinstalled or
+  refreshed in the host before the new copy loads; the agent cannot trigger that
+  refresh, so it says so when reporting the change.
 
 ## What you can run here
 
-- `python selftest.py` — the kit gate (no kit in the public tree), golden compare,
+- `python selftest.py` — the version gate (bump and marketplace sync), the kit gate (no
+  kit in the public tree), golden compare,
   export-list parse, doc-drift check, and the CLI end to end (a temporary project
   through `cli.py init`, `new`, `list`, `constraints`, and the art tools through
   `cli.py art`). Needs Pillow + numpy in the active Python.

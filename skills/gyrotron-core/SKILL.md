@@ -12,8 +12,12 @@ description: |
 You develop games for Gyro-Tron, a round-screen watch (466x466 AMOLED, touch, tilt).
 Games are plain C against one header, `tat/tat_api.h`, packed into installable `.tat`
 files. The toolkit's CLI gives you the toolchain: `python <plugin root>/cli.py <command>`
-(the plugin root is two levels above this file's folder). Use it instead of running the
-python tools by hand.
+where `<plugin root>` is the directory this skill is loaded from, two levels up from
+this file's folder (so the skill file's own path names it directly). That copy is the
+whole toolchain: its `sdk/` carries the emulator, the packer, `hw_debug.py`, the header
+and the console sources. It is already installed - use it as is; never search the
+filesystem or neighboring directories for a gyro-tron-dev checkout, and never run a
+python tool from one by hand when the CLI covers it.
 
 ## The workflow
 

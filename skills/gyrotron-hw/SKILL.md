@@ -14,6 +14,11 @@ loader/allocator/memory problem that only exists on the watch. This loop closes 
 gap. The watch talks USB here; every tool below drives `tools/hw_debug.py` - there is
 exactly one driver, and no step of this loop needs Python or PowerShell detours.
 
+`cli.py` below is the plugin's own copy: `<plugin root>/cli.py`, where `<plugin root>`
+is two levels above this file's folder - the loaded plugin carries the whole toolchain
+in its `sdk/` (`hw_debug.py` included). Never look for a gyro-tron-dev checkout
+elsewhere on disk; the installed copy is the toolchain.
+
 ## The chain
 
 1. `cli.py install <path>` - validate + install over USB (needs only pyserial; no

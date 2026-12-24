@@ -14,7 +14,8 @@ result, not the intermediate failures (unless you are stuck).
 Work in the project, never in the plugin: if the game is not in a Gyro-Tron firmware
 tree, `cli.py init` has marked the repository that holds it (a `gyrotron.toml`), and
 the `games/<id>/` sources and the `build/` output all stay there. The plugin and its
-`sdk/` are read-only.
+`sdk/` are read-only. `cli.py` is the loaded plugin's own copy (two levels above this
+file's folder) - never search the disk for another gyro-tron-dev checkout.
 
 ## The loop
 

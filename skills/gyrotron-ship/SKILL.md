@@ -11,6 +11,10 @@ description: |
 Run every step; report what passed and what could not be checked (no watch attached, for
 instance) rather than skipping silently.
 
+`cli.py` below is the plugin's own copy: `<plugin root>/cli.py`, where `<plugin root>`
+is two levels above this file's folder. The loaded plugin carries the whole toolchain in
+its `sdk/` - never look for a gyro-tron-dev checkout elsewhere on disk.
+
 ## Checklist
 
 When the game has a `docs/GDD.md`, the readiness check of the **gyrotron-prod** skill

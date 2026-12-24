@@ -25,7 +25,9 @@ round 466x466 watch read at a glance and steered by tilt:
 `references/platform-facts.md` has the numbers that shape every concept;
 `references/motion-glossary.md` has the vocabulary for the controls - wheel, lean, tip,
 stick, look, and where zero is for each - which every document and comment uses as
-written; everything else is in `cli.py constraints`.
+written; everything else is in `cli.py constraints`. `cli.py` is the loaded plugin's own
+copy (two levels above this file's folder) - never search the disk for another
+gyro-tron-dev checkout.
 
 ## The steps
 

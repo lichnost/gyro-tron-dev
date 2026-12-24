@@ -11,7 +11,9 @@ description: |
 You keep a Gyro-Tron game moving from a fixed scope to a shipped package: four
 milestones written into the GDD, a scope check on every sizeable change, and a readiness
 check before the **gyrotron-ship** skill. The scope lives in `games/<id>/docs/GDD.md`;
-when there is no GDD yet, the **gyrotron-design** skill comes first.
+when there is no GDD yet, the **gyrotron-design** skill comes first. `cli.py` is the
+loaded plugin's own copy (two levels above this file's folder) - never search the disk
+for another gyro-tron-dev checkout.
 
 ## The milestones
 

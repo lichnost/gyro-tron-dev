@@ -19,7 +19,12 @@
 extern "C" {
 #endif
 
-#define LOADER_MAX_GAMES 24
+// A hard cap for the tables that describe installed games (the carousel's, the store's,
+// the USB link's list). Not a storage limit - a game installs while storage_can_fit()
+// says the package and its saves have room - but everything that names a game holds
+// LOADER_MAX_GAMES of them, so bumping it costs real RAM. The tables live in PSRAM,
+// which has room to spare; the cap is the guard on that growth, not on the drive.
+#define LOADER_MAX_GAMES 50
 
 // What the launcher needs to show an installed game without loading a byte of its code.
 typedef struct {

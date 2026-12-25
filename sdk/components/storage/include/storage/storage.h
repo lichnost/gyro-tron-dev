@@ -19,6 +19,11 @@ bool storage_ready(void);            // mounted and usable
 // The built-in (Default theme) icon PNG for an app id, embedded in the firmware.
 bool storage_builtin_icon(const char *id, const uint8_t **png, size_t *len);
 bool storage_free_bytes(uint32_t *total, uint32_t *free_bytes);   // of the storage area
+// Whether a new file of `bytes` has room: free storage beyond the file itself plus the
+// install margin. The one check every install path asks - the store app, the USB link's
+// PUT of a package, the Wi-Fi store's download - so "full drive" says so before the
+// transfer, not after a half-written file.
+bool storage_can_fit(uint32_t bytes);
 // Wipes the storage area and lays down a fresh, empty filesystem. Everything on it is
 // lost; the caller restarts so the Default theme and Guide are seeded again.
 esp_err_t storage_format(void);

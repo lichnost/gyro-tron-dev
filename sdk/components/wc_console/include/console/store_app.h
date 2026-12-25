@@ -24,6 +24,9 @@ namespace console {
 class StoreApp : public wc::Game {
 public:
     explicit StoreApp(wc::Game *back = nullptr) : back_(back) {}
+    ~StoreApp() override;
+    StoreApp(const StoreApp &) = delete;
+    StoreApp &operator=(const StoreApp &) = delete;
     void begin(wc::Engine &e) override;
     void enter(wc::Engine &e) override;
     void leave(wc::Engine &e) override;
@@ -64,7 +67,9 @@ private:
     StoreCatalog *catalog_ = nullptr;   // PSRAM; exists only while the store is open
     bool stale_ = true;                 // the list came from the cache, not a fresh fetch
 
-    loader_entry_t installed_[LOADER_MAX_GAMES];
+    // Sized for LOADER_MAX_GAMES, so the list lives in PSRAM like every other per-game
+    // table - the store object itself must not pin ~9 KB of internal RAM.
+    loader_entry_t *installed_ = nullptr;
     int installed_n_ = 0;
     int picked_ = -1;                   // catalog index behind the Detail screen
 

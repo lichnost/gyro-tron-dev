@@ -55,6 +55,8 @@ static void setCommunityConfirmed(const char *id)
 
 // ---------------------------------------------------------------- lifecycle
 
+StoreApp::~StoreApp() { heap_caps_free(installed_); }
+
 void StoreApp::begin(Engine &e)
 {
     wc::Polar::init();
@@ -124,7 +126,10 @@ void StoreApp::fail(const char *msg)
 
 void StoreApp::refreshInstalled()
 {
-    installed_n_ = loader_scan(installed_, LOADER_MAX_GAMES);
+    if (!installed_)
+        installed_ = static_cast<loader_entry_t *>(
+            heap_caps_malloc(sizeof(loader_entry_t) * LOADER_MAX_GAMES, MALLOC_CAP_SPIRAM));
+    installed_n_ = installed_ ? loader_scan(installed_, LOADER_MAX_GAMES) : 0;
 }
 
 const StoreEntry *StoreApp::picked()
@@ -355,8 +360,7 @@ void StoreApp::startInstall(const StoreEntry &e)
     // Slot and storage checks come before the first byte moves.
     const bool updating = installed(e);
     if (!updating && installed_n_ >= LOADER_MAX_GAMES) return fail("no game slots free - delete one first");
-    uint32_t total = 0, free_bytes = 0;
-    if (!storage_free_bytes(&total, &free_bytes) || free_bytes < e.size + 64 * 1024) return fail("not enough storage");
+    if (!storage_can_fit(e.size)) return fail("not enough storage");
 
     char path[96];
     snprintf(path, sizeof(path), "%s/%s.tat", loader_games_dir(), e.id);

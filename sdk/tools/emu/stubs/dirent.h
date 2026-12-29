@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <filesystem>
+#include <new>
 
 #define DT_DIR 4
 #define DT_REG 8

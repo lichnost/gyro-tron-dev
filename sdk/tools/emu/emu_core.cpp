@@ -46,9 +46,12 @@
 // Built around a game - or, with EMU_SCREEN_*, around one of the console's own screens, which
 // are not games and draw through the engine rather than the game API. A screen is compiled
 // alongside only the console sources it stands on (emu.py's SCREEN_SOURCES), so each pulls
-// in just its own headers.
+// in just its own headers. EMU_SCREEN_WEB is the whole console in one build - the boot
+// animation, the launcher, Settings, the clock - and its apps, stand-ins and wiring live
+// outside this file, reached through the hooks below (emu_web_begin, emu_home,
+// emu_on_activate).
 #if defined(EMU_SCREEN_BOOT) || defined(EMU_SCREEN_POWER) || defined(EMU_SCREEN_HOLD) || defined(EMU_SCREEN_HOME) || \
-    defined(EMU_SCREEN_UPDATE) || defined(EMU_SCREEN_CAL) || defined(EMU_SCREEN_STORE)
+    defined(EMU_SCREEN_UPDATE) || defined(EMU_SCREEN_CAL) || defined(EMU_SCREEN_STORE) || defined(EMU_SCREEN_WEB)
 #define EMU_SCREEN 1
 #endif
 #ifdef EMU_SCREEN_BOOT
@@ -80,6 +83,12 @@
 #endif
 #ifndef EMU_SCREEN
 extern "C" const tat_game_t tat_game;   // the game this library was built around
+#endif
+#ifdef EMU_SCREEN_WEB
+// The console's first app - the boot animation, which goes on to the launcher - made by
+// the build that owns the apps and their stand-ins, after it has made the launcher the
+// engine's home. It is owned from here on, and deleted by emu_end like any game.
+extern "C" wc::Game *emu_web_begin(wc::Engine &e);
 #endif
 
 // A game names its files through `tat_assets`, which on a watch the loader fills in from the
@@ -157,7 +166,13 @@ EMU_API int emu_log_take(char *dst, int cap)
 // tenth of a second.
 
 namespace wc::audio {
-static int s_volume = 2;
+// The level a module starts at: 2, what the console sets on a watch when nothing was
+// saved - or EMU_VOLUME, where a build has no console to read the setting off (a game
+// module of the browser demo is told the console's level).
+static int s_volume = [] {
+    const char *v = std::getenv("EMU_VOLUME");
+    return v ? std::atoi(v) : 2;
+}();
 static int s_tones = 0;
 static std::vector<int16_t> s_stream;
 static int s_stream_rate = 0;
@@ -247,13 +262,14 @@ EMU_API int emu_audio_take(int16_t *dst, int max)
 
 // ------------------------------------------------------------------ the home screen's footing
 
-#ifdef EMU_SCREEN_HOME
+#if defined(EMU_SCREEN_HOME) && !defined(EMU_SCREEN_WEB)
 // The launcher stands on theme.cpp, console.cpp and the board's PMU, none of which belong
 // in an emulator build: the theme is files on the watch's drive (and pulls in cJSON and
 // dirent), and the PMU is a chip. What the launcher needs of them is small, and stands in
-// here: no theme means the built-in look, no app is hidden, the drive never changes, and
-// the battery is told through the environment - EMU_BATTERY, EMU_CHARGING, EMU_USB - so a
-// scripted run can show the home screen in any state of charge.
+// here: no theme means the built-in look, no app is hidden, the drive never changes, and the
+// battery is told through the environment - EMU_BATTERY, EMU_CHARGING, EMU_USB - so a
+// scripted run can show the home screen in any state of charge. (The console build compiles
+// the real theme and console, so none of this is in its link.)
 
 // A few apps to hang the carousel on: the firmware's own code-drawn icons, no games behind
 // them. The home screen is what's under test, not anything it launches.
@@ -310,7 +326,7 @@ bool ota_pull_pending(char *version, size_t len)
     return on;
 }
 }
-#endif  // EMU_SCREEN_HOME
+#endif  // EMU_SCREEN_HOME && !EMU_SCREEN_WEB
 
 // EMU_PSRAM_MB: a plain byte budget under heap_caps_*, off by default. No fragmentation
 // model - a budget is enough to reach the paths that only run when an alloc is refused.
@@ -402,7 +418,7 @@ const void *loader_asset_data(loader_game_t *, int, size_t *) { return nullptr; 
 // The PMU is a chip. The screens that show the battery or ask whether the cable is in
 // are told about it through the environment - EMU_BATTERY, EMU_CHARGING, EMU_USB - so a
 // scripted run can show any state of charge or of plug.
-#if defined(EMU_SCREEN_HOME) || defined(EMU_SCREEN_UPDATE) || defined(EMU_SCREEN_STORE)
+#if defined(EMU_SCREEN_HOME) || defined(EMU_SCREEN_UPDATE) || defined(EMU_SCREEN_STORE) || defined(EMU_SCREEN_WEB)
 extern "C" {
 static bool emu_env_flag(const char *name)
 {
@@ -431,6 +447,9 @@ bool pmu_usb_power(void)
 }
 #endif
 
+#ifdef EMU_SCREEN_WEB
+// The console build links console.cpp, which owns tiltSensGain() (the SENSITIVITY setting).
+#else
 // tat_host hands games api->tilt_sensitivity() from the console's SENSITIVITY setting,
 // which lives in console.cpp - not compiled here. EMU_TILT_SENS stands in for it, so a
 // scripted run can exercise a game's response at any level (default: the real X1).
@@ -444,6 +463,7 @@ float tiltSensGain()
     return gain;
 }
 }  // namespace console
+#endif
 
 // ------------------------------------------------------------------ the update screen
 
@@ -836,9 +856,9 @@ const char *loader_games_dir(void) { return "Games"; }
 
 struct NvsEntry {
     std::string ns, key;
-    int kind;   // 0 i32, 1 u8, 2 u16, 3 blob
+    int kind;   // 0 i32, 1 u8, 2 u16, 3 blob, 4 str
     int32_t value;
-    std::vector<unsigned char> blob;
+    std::vector<unsigned char> blob;   // a blob's bytes, or a string's without its terminator
 };
 static std::vector<NvsEntry> s_nvs;
 static std::vector<std::string> s_open;   // handle - 1 indexes the namespace it was opened on
@@ -858,8 +878,8 @@ static void nvs_write_file()
     FILE *f = std::fopen(s_nvs_path.c_str(), "w");
     if (!f) return;
     for (const auto &e : s_nvs) {
-        if (e.kind == 3) {
-            std::fprintf(f, "%s %s blob", e.ns.c_str(), e.key.c_str());
+        if (e.kind == 3 || e.kind == 4) {
+            std::fprintf(f, "%s %s %s", e.ns.c_str(), e.key.c_str(), e.kind == 3 ? "blob" : "str");
             for (unsigned char b : e.blob) std::fprintf(f, " %02x", b);
             std::fprintf(f, "\n");
         } else {
@@ -881,8 +901,8 @@ static void nvs_read_file()
         int used = 0;
         if (std::sscanf(line, "%63s %63s %15s%n", ns, key, kind, &used) != 3) continue;
         NvsEntry e{ns, key, 0, 0, {}};
-        if (!std::strcmp(kind, "blob")) {
-            e.kind = 3;
+        if (!std::strcmp(kind, "blob") || !std::strcmp(kind, "str")) {
+            e.kind = std::strcmp(kind, "blob") ? 4 : 3;
             const char *p = line + used;
             unsigned b;
             int n;
@@ -994,13 +1014,48 @@ esp_err_t nvs_set_blob(nvs_handle_t h, const char *key, const void *data, size_t
     e->blob.assign((const unsigned char *)data, (const unsigned char *)data + len);
     return ESP_OK;
 }
+// A string is kept as its bytes; the console saves its theme and its time zone this way.
+esp_err_t nvs_set_str(nvs_handle_t h, const char *key, const char *value)
+{
+    if (!value) return ESP_FAIL;
+    NvsEntry *e = nvs_find(h, key);
+    if (e && e->kind != 4) return ESP_ERR_NVS_TYPE_MISMATCH;
+    if (!e) {
+        if (h == 0 || h > s_open.size()) return ESP_FAIL;
+        s_nvs.push_back({s_open[h - 1], key, 4, 0, {}});
+        e = &s_nvs.back();
+    }
+    e->kind = 4;
+    e->blob.assign(value, value + std::strlen(value));
+    return ESP_OK;
+}
+// With no buffer, *len takes the room the string needs, terminator included. With one, the
+// string is copied whole or not at all: a short buffer is refused and told what it needed.
+esp_err_t nvs_get_str(nvs_handle_t h, const char *key, char *out, size_t *len)
+{
+    NvsEntry *e = nvs_find(h, key);
+    if (!e || e->kind != 4) return ESP_ERR_NVS_NOT_FOUND;
+    if (!len) return ESP_FAIL;
+    const size_t need = e->blob.size() + 1;
+    if (!out) {
+        *len = need;
+        return ESP_OK;
+    }
+    if (*len < need) {
+        *len = need;
+        return ESP_ERR_NVS_INVALID_LENGTH;
+    }
+    std::memcpy(out, e->blob.data(), e->blob.size());
+    out[e->blob.size()] = 0;
+    *len = e->blob.size();
+    return ESP_OK;
+}
 
 // ------------------------------------------------------------------ the panel
 
 // What would have gone down the wire. A canvas game streams its picture in bands, just as
 // it does to the real panel; a menu draws into the framebuffer and that is copied instead.
 static wc::Color s_frame[wc::Gfx::W * wc::Gfx::H];
-static bool s_streamed = false;
 static wc::Engine s_engine;
 #ifdef EMU_SCREEN
 static wc::Game *s_game;
@@ -1013,6 +1068,11 @@ namespace wc {
 // The one door into the engine that engine.h leaves open for this.
 // Set by the frame step: an overlay (or the low-battery line) was drawn over the app this frame.
 static bool s_overlays_shown;
+// Home is a real app of this build (the console's launcher) rather than the marker the
+// front end reads as "go home"; and the hook that takes the launch of an app another module
+// runs. Both are the console build's to set (emu_home(), emu_on_activate()).
+static bool s_home_is_app = false;
+static bool (*s_activate_hook)(Game &) = nullptr;
 
 struct EngineEmulator {
     static InputState &input(Engine &e) { return e.input_state_; }
@@ -1040,6 +1100,32 @@ struct EngineEmulator {
         return true;
     }
     static bool clock_held(Engine &e) { return e.clock_held_; }
+    // What the power menu (or an app) asked the engine for since the last look: 1 sleep,
+    // 2 restart, 3 shut down. The watch's loop acts on these itself; a front end that owns
+    // the screen and the power - the browser build - reads them here.
+    static int take_power(Engine &e)
+    {
+        int ask = 0;
+        if (e.restart_requested_) ask = 2;
+        else if (e.shutdown_requested_) ask = 3;
+        else if (e.sleep_requested_) ask = 1;
+        e.restart_requested_ = e.shutdown_requested_ = e.sleep_requested_ = false;
+        return ask;
+    }
+    // Out of sleep, as the watch's wake does it: the active app is entered again.
+    static void reenter(Engine &e)
+    {
+        if (e.game_) e.game_->enter(e);
+        e.gateInput(esp_timer_get_time());
+    }
+    // An app another module runs: the hook (if any) says whether the launch is its own.
+    using ActivateHook = bool (*)(Game &);
+    static bool launch_is_hooked(Engine &e, Game &app)
+    {
+        if (!s_activate_hook || !s_activate_hook(app)) return false;
+        e.pending_ = nullptr;
+        return true;
+    }
     // The app's update() with the frame an overlay leaves it, then what follows it.
     // Said once per press while an overlay holds the clock, for scripts that check the
     // contract (wait_log overlay): what the game is handed for that frame.
@@ -1068,16 +1154,24 @@ struct EngineEmulator {
         e.presenter_.present(e.gfx_, streamed);
     }
     // The console logic the watch's loop runs between input and update: the long hold of
-    // PWR, and the app switch it asks for. The switch here is Engine::activate minus the
-    // hardware it logs, which the emulator does not link (engine.cpp is not in the build).
-    // The power menu is switched to (the script carries on over it, as on the watch); any
-    // other destination stays pending, which the front end reads as "asked to go home".
+    // PWR, BOOT back home, and the app switch they ask for. The switch here is
+    // Engine::activate minus the hardware it logs, which the emulator does not link
+    // (engine.cpp is not in the build). The power menu is switched to (the script carries
+    // on over it, as on the watch); a screen's other destinations are too, now that a
+    // build can hold several apps. The home marker is the exception: that one stays
+    // pending, and the front end reads it as "asked to go home" - unless home is a real
+    // app of this build (the console's launcher, through emu_home()), which is switched to
+    // like any other.
     static bool console_step(Engine &e, int64_t now)
     {
         e.stepPowerHold(now);
+        // BOOT (the small key by the USB port) back to the home menu, read as the watch's
+        // loop reads it: on the press, and only from somewhere else.
+        if ((e.input_state_.pressed & BTN_A) && e.home_ && e.game_ != e.home_) e.pending_ = e.home_;
         if (!e.pending_) return false;
         Game *next = e.pending_;
-        if (next != e.power_menu_) return true;
+        if (next == e.home_ && !s_home_is_app) return true;
+        if (launch_is_hooked(e, *next)) return false;
         e.pending_ = nullptr;
         if (e.game_ && e.game_ != next) e.game_->leave(e);
         e.game_ = next;
@@ -1114,7 +1208,6 @@ void Presenter::presentBands(const BandFill &fill)
         for (int r = 0; r < rows; r++)
             std::memcpy(s_frame + (y + r) * Gfx::W + x0, band + r * (x1 - x0), size_t(x1 - x0) * sizeof(Color));
     }
-    s_streamed = true;
     streamed_ = true;
 }
 
@@ -1266,7 +1359,7 @@ static struct {
     float rdt;                      // seconds the turn spans
 } s_in = {false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, s_prev = s_in;   // overwritten by the first step
 static int64_t s_btn_down_us[8];
-
+static int64_t s_btn_click_us[8];   // the last click of each, for the double
 #ifdef EMU_SCREEN
 EMU_API const char *emu_game_id(void) { return "screen"; }
 EMU_API const char *emu_game_name(void) { return "GYRO-TRON"; }
@@ -1299,9 +1392,15 @@ EMU_API void emu_options(const char *save_path, unsigned seed, int quiet)
 EMU_API int emu_begin(void)
 {
     nvs_read_file();
+    // A click just before this start must not pair with the first click after it into
+    // a false double (one process can begin again, as the browser's restart does).
+    for (int b = 0; b < 8; b++) s_btn_down_us[b] = s_btn_click_us[b] = 0;
 #ifdef EMU_SCREEN
     if (!s_engine.gfx().init()) return 0;
     EngineEmulator::set_home(s_engine, s_home);
+#ifdef EMU_SCREEN_WEB
+    s_game = emu_web_begin(s_engine);   // the apps and their wiring are the build's own
+#else
 #ifdef EMU_SCREEN_BOOT
     s_game = new BootScreen;
 #elif defined(EMU_SCREEN_HOME)
@@ -1319,6 +1418,7 @@ EMU_API int emu_begin(void)
 #else
     s_game = new console::PowerMenu;
 #endif
+#endif  // !EMU_SCREEN_WEB
 #ifdef EMU_SCREEN_HOLD
     EngineEmulator::input(s_engine).held = wc::BTN_B;   // as the engine shows it: PWR still down
 #endif
@@ -1408,7 +1508,18 @@ EMU_API int emu_step(float dt)
     for (int b = 0; b < 8; b++) {
         const uint32_t bit = 1u << b;
         if (in.pressed & bit) s_btn_down_us[b] = s_now_us;
-        if ((in.released & bit) && s_now_us - s_btn_down_us[b] < 600000) in.clicked |= bit;
+        if ((in.released & bit) && s_now_us - s_btn_down_us[b] < 600000) {
+            in.clicked |= bit;
+            // The second click inside 400 ms, as the input task reports it (input.cpp): the
+            // home screen puts the watch to sleep on a double-click of PWR, and a game may
+            // read the same edge.
+            if (s_btn_click_us[b] && s_now_us - s_btn_click_us[b] < 400000) {
+                in.double_clicked |= bit;
+                s_btn_click_us[b] = 0;
+            } else {
+                s_btn_click_us[b] = s_now_us;
+            }
+        }
         if ((in.held & bit) && s_now_us - s_btn_down_us[b] >= 600000 && s_now_us - s_btn_down_us[b] - (int64_t)(dt * 1e6f) < 600000)
             in.long_press |= bit;
     }
@@ -1430,7 +1541,6 @@ EMU_API int emu_step(float dt)
     // Rows the panel missed would be asked for on the watch; here only an overlay's exit asks.
     wc::Game &e_update = *EngineEmulator::active(s_engine);
     if (EngineEmulator::take_redraw(s_engine)) e_update.redraw();
-    s_streamed = false;
     // The engine's active app, not s_game: console_step may have switched to the power
     // menu, and the watch would be drawing that from here on.
     EngineEmulator::update(s_engine, e_update, dt, pressed_now);
@@ -1478,6 +1588,26 @@ EMU_API bool emu_state_load(const unsigned char *buf, unsigned len)
 }
 
 EMU_API void emu_diff_audit(int on) { wc::s_audit = on != 0; }
+
+// The wiring a build of several apps needs, and what a front end that owns the screen and
+// the power reads. Home as a real app (the console's launcher) rather than the marker the
+// frame step reports as "go home"; the launch hook takes an app another module runs - the
+// browser starts each game in a module of its own - and says so by returning true.
+EMU_API void emu_home(wc::Game &home)
+{
+    EngineEmulator::set_home(s_engine, home);
+    wc::s_home_is_app = true;
+}
+EMU_API void emu_set_power_menu(wc::Game &menu) { s_engine.setPowerMenu(menu); }
+EMU_API void emu_on_activate(bool (*hook)(wc::Game &)) { wc::s_activate_hook = hook; }
+
+// What the power menu (or an app) asked for since the last call: 0 nothing, 1 sleep,
+// 2 restart, 3 shut down. The watch's loop acts on these itself; the front end that owns
+// the screen dims it, reboots or blanks it.
+EMU_API int emu_power_take(void) { return EngineEmulator::take_power(s_engine); }
+
+// Out of sleep, as the watch's wake does it: the active app is entered again.
+EMU_API void emu_wake(void) { EngineEmulator::reenter(s_engine); }
 
 // The content-fit lint: one string against its box, measured and drawn by the real
 // console font path - the same textWidth the game API's text_width hands over, bold

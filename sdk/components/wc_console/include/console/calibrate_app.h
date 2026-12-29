@@ -50,7 +50,7 @@ private:
     void deriveMap();
     bool runFit();            // fit all points; false = ask for the tilt pose, or fail
     void finishOldModel(bool two_readings);   // SKIP: the pre-v2 math, plus the new map
-    void leave(wc::Engine &e);
+    void leave(wc::Engine &e) override;
     wc::Tilt mapped() const;   // the raw sample through the measured map: what the UI gates on
 
     wc::Game *back_;

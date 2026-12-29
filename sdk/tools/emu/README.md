@@ -78,6 +78,10 @@ TILTED, and `turn` is what sweeps it, not `yaw`.
 The theme behind the launcher is the built-in one here - theme files are read from the
 watch's drive, which this does not have.
 
+One screen is not in `emu.py`'s own list: `@console`, the whole console on real themes,
+is registered by `tools/web/console.py` - the PC twin of the browser demo's `web` module
+(tools/web/README.md). It needs gcc or clang; MSVC cannot build it.
+
 You need Python 3 with Pillow, and a C++ compiler: gcc or clang, or on Windows the MSVC build
 tools, which it finds by itself. The first run of a game builds it, in about three seconds;
 after that it rebuilds only when a source or one of the game's own headers has changed.
@@ -132,13 +136,13 @@ of ESP-IDF headers the firmware's sources include.
 
 | | |
 | --- | --- |
-| mouse | your finger |
+| mouse | your finger; the tilt pad below the screen - hold an arrow to tip or turn the pendant, tap the middle to level it again |
 | left / right | turn the watch like a wheel (shift: finer) |
 | up / down | tip the top toward you (glass to the ground) / back upright |
 | A / D | look left / right around the vertical axis (yaw: D raises the view azimuth), the way a scope game aims |
-| space | level |
-| F | lay the watch flat, or hold it upright again (it starts upright, which is how it is held) |
-| B | the PWR button |
+| space | the PWR button |
+| F | lay the watch flat, or hold it upright again (a window starts flat, on the table) |
+| B | the PWR button too |
 | P | save a picture to `build/emu/<game>/` |
 | Esc, H | BOOT: home, which here is quit |
 

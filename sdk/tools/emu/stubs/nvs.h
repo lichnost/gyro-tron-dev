@@ -26,6 +26,10 @@ esp_err_t nvs_set_i32(nvs_handle_t h, const char *key, int32_t v);
 esp_err_t nvs_set_u8(nvs_handle_t h, const char *key, uint8_t v);
 esp_err_t nvs_get_blob(nvs_handle_t h, const char *key, void *out, size_t *len);
 esp_err_t nvs_set_blob(nvs_handle_t h, const char *key, const void *data, size_t len);
+// Strings (the console's theme, its time zone): with no buffer, *len takes the room the
+// value needs; with a short one, the call is refused with ESP_ERR_NVS_INVALID_LENGTH.
+esp_err_t nvs_get_str(nvs_handle_t h, const char *key, char *out, size_t *len);
+esp_err_t nvs_set_str(nvs_handle_t h, const char *key, const char *value);
 
 #ifdef __cplusplus
 }

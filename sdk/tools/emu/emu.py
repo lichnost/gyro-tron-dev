@@ -12,13 +12,16 @@ a second of its own time, so the same script gives the same pictures every time,
 what makes it usable for testing.
 
 In the window:
-    mouse                  your finger
+    mouse                  your finger; the tilt pad below the screen - hold an arrow to
+                           tip or turn the pendant, tap the middle to level it again
     left / right           turn the watch like a wheel (hold shift for a finer touch)
     up / down              tip the top toward you (glass to the ground) / back upright
     A / D                  look around the vertical axis: what a scope game sees as aiming
-    space                  level again
-    F                      lay the watch flat / hold it upright (it starts upright)
-    B                      the PWR button          Esc or H   the BOOT button (quit)
+    F                      lay the watch flat / hold it upright (a window starts flat, on
+                           the table)
+    space or B             the PWR button     H       the BOOT button: home, which
+                                                         for a game is the end of it
+    Esc                    quit
     P                      save a picture to build/emu/
 
 A script is steps separated by ; or newlines:
@@ -34,7 +37,7 @@ A script is steps separated by ; or newlines:
     yaw <degrees>          ... and turned about the vertical, looking around - right is
                            positive, the view azimuth rises; gravity does not move, but the
                            gyro does (a jump is one frame of fast turning)
-    button b [seconds]     PWR, clicked or held
+    button a|b [seconds]   BOOT or PWR, clicked or held
     shot <file.png>        save the screen
     sheet <file.png>       save every `shot` so far tiled into one picture
     wait_pixel <x> <y> <#hex> [tol] [seconds]
@@ -133,7 +136,12 @@ def games_dir():
         pass
     return os.path.normpath(os.path.join(PROJECT, name))
 SCREEN = 466
-BTN_B = 2
+BTN_A = 1   # BOOT: home, from any app
+BTN_B = 2   # PWR
+BUTTONS = {"a": BTN_A, "b": BTN_B}
+# The steering keys' reach, in degrees a second of holding: a turn of the wheel, and
+# the finer touch Shift gives it.
+STEER_RATE, FINE_RATE = 90.0, 25.0
 
 
 def rel(path):
@@ -190,6 +198,14 @@ SCREEN_SOURCES = {
         "components/wc_console/tiltcal_store.cpp",
     ],
 }
+# A screen added by another tool is registered here with what its sources need beside the
+# emulator's own: include folders ahead of INCLUDES (stubs that stand in for a component's
+# header), preprocessor symbols with values (a path, a version), the files that are not
+# ours to warn on, what else dates a build of it, and `before_begin` - called with the
+# loaded library just before the console starts, for what only that screen knows (its
+# carousel's contents). Nothing under tools/emu names a screen in it; tools/web/console.py
+# registers @console - the whole console, which stands on files the emulator does not carry.
+SCREEN_EXTRA = {}
 INCLUDES = [
     "tools/emu/stubs",
     "components/engine/include",
@@ -276,12 +292,17 @@ def library_path(game, defines=()):
     return os.path.join(OUT, game, game + cov + "".join("+" + d for d in defines) + ext)
 
 
-def build(game, force=False, verbose=False, extra_defines=()):
-    defines = list(extra_defines)
+def resolve_sources(game):
+    """What a build of `game` compiles: (sources, defines, game_dir, game_sources, base).
+    The console's own sources and the emulator's core around the game's - or, for a
+    console screen, around the screen's. tools/web/build.py builds the same list for
+    the browser, so what a visitor plays is what the PC runs."""
+    defines = []
     game_dir = None
     base = None
     if game in SCREENS:
-        defines += [SCREENS[game]]
+        defines.append(SCREENS[game])
+        defines += list(SCREEN_EXTRA.get(game, {}).get("defines", []))
         game_sources = [os.path.join(ROOT, s) for s in SCREEN_SOURCES.get(game, SCREEN_SOURCES["default"])]
     else:
         game_dir = os.path.join(games_dir(), game)
@@ -309,19 +330,26 @@ def build(game, force=False, verbose=False, extra_defines=()):
     # which is why only gcc builds ever tripped over this.)
     seen = set()
     sources = [s for s in sources if not (s in seen or seen.add(s))]
+    return sources, defines, game_dir, game_sources, base
+
+
+def build(game, force=False, verbose=False, extra_defines=()):
+    sources, screen_defines, game_dir, game_sources, base = resolve_sources(game)
+    defines = list(extra_defines) + screen_defines
     lib = library_path(game, extra_defines)
     # A game's own headers (vendored shim, engine) change its binary just as much as its
     # sources do - editing one used to leave a stale DLL that only a touch of a .c exposed.
     headers = glob.glob(os.path.join(ROOT, "components", "*", "include", "**", "*.h"), recursive=True)
     for d in filter(None, [game_dir, os.path.join(ROOT, "games", base) if base else None]):
         headers += glob.glob(os.path.join(d, "**", "*.h"), recursive=True)
-    newest = max(os.path.getmtime(p) for p in sources + headers + [os.path.abspath(__file__)])
+    extra = SCREEN_EXTRA.get(game, {})
+    newest = max(os.path.getmtime(p) for p in sources + headers + extra.get("depends", []) + [os.path.abspath(__file__)])
     if not force and os.path.exists(lib) and os.path.getmtime(lib) >= newest:
         return lib
 
     work = os.path.join(OUT, game)
     os.makedirs(work, exist_ok=True)
-    incs = [os.path.join(ROOT, i) for i in INCLUDES]
+    incs = [os.path.join(ROOT, i) for i in list(extra.get("includes", [])) + INCLUDES]
     # A game may ship its own include tree (vendored engine, shim headers) - angle-bracket
     # includes such as <SDL.h> need it on the path; quoted ones resolve on their own.
     game_inc = os.path.join(game_dir, "include") if game_dir else None
@@ -336,6 +364,7 @@ def build(game, force=False, verbose=False, extra_defines=()):
     forced = ["/FI" + preload] if game_inc and os.path.isfile(preload) else []
     vendored_game = bool(forced)
     strict = strict_sources(sources, game_dir, set(game_sources), vendored_game)
+    strict -= {os.path.join(ROOT, s) for s in extra.get("vendored", [])}
     # Every game's build force-includes the fixture-hook export prelude (a define, so
     # a game without the hook is untouched): the driver finds tat_dbg by name, and
     # MSVC exports only annotated symbols.
@@ -557,6 +586,10 @@ class Console:
                 data = open(path, "rb").read()
                 self._assets.append(data)
                 L.emu_add_asset(name.encode(), data, len(data))
+        # A registered screen's own last word before it starts.
+        before = SCREEN_EXTRA.get(game, {}).get("before_begin")
+        if before:
+            before(L)
         if not L.emu_begin():
             sys.exit("the console would not start")
         self.name = L.emu_game_name().decode()
@@ -615,6 +648,24 @@ class Console:
             self.flat = flat
         r = self.orientation(self.turn, self.pitch, self.yaw, self.flat)
         self.tilt = (r[0][1], r[1][1], r[2][1])   # R @ (0,1,0): world down in body axes
+
+    def steer(self, keys, dt):
+        """The steering keys, held for dt: left/right turn the watch like a wheel, up/down
+        tip it, A/D look around the vertical - Shift, a finer touch. The pose follows at
+        once, so step() derives the frame's turn from it. (Space and F are edges, not
+        holds: the caller levels with turn = pitch = 0 and flips flat.) The browser
+        build steers by the same rule (backend/landing/pose.js), and tools/web/
+        check_pose.py holds the two to each other."""
+        rate = (FINE_RATE if ("shift_l" in keys or "shift_r" in keys) else STEER_RATE) * dt
+        if "left" in keys: self.turn -= rate
+        if "right" in keys: self.turn += rate
+        if "up" in keys: self.pitch += rate
+        if "down" in keys: self.pitch -= rate
+        if "a" in keys: self.yaw -= rate   # look left
+        if "d" in keys: self.yaw += rate   # look right
+        self.turn = max(-180.0, min(180.0, self.turn))
+        self.pitch = max(-80.0, min(80.0, self.pitch))
+        self.pose()
 
     def _rot_delta(self):
         """Body-frame rotation over the last frame, in degrees, straight from how the
@@ -803,6 +854,15 @@ class Console:
 
 # ---------------------------------------------------------------------------- scripted
 
+def button_bit(words):
+    """The button a script word names - `button a`, `hold b`: a is BOOT, b is PWR.
+    A word that names none means PWR, as `hold` always did."""
+    for w in words:
+        if w in BUTTONS:
+            return BUTTONS[w]
+    return BTN_B
+
+
 def quoted_args(words):
     """The words after a script op, where one argument may be a quoted string that
     carries spaces: `expect_log "echo_state best=2" 5` -> ('echo_state best=2', '5').
@@ -862,12 +922,14 @@ def run_script(console, script, out_dir):
             console.flat = a[0] not in ("0", "false")
             console.pose()
         elif op == "button":
-            console.held = BTN_B
+            # `button a [seconds]` is BOOT, `button b [seconds]` PWR; the button is
+            # down for the given time, then up.
+            console.held = button_bit(a)
             console.run(float(a[1]) if len(a) > 1 else 0.1)
             console.held = 0
             console.run(0.05)
-        elif op == "hold":      # PWR down, and left down: `hold b; wait 2; letgo`
-            console.held = BTN_B
+        elif op == "hold":      # a button down, and left down: `hold b; wait 2; letgo`
+            console.held = button_bit(a)
             console.run(1 / 60)
         elif op == "letgo":
             console.held = 0
@@ -1011,6 +1073,44 @@ def film_frame(console):
     return film
 
 
+def tilt_pad(root, console, state):
+    """The tilt pad under the screen: a wrist on a desk. Holding one of its arrows steers
+    the pose exactly as the keyboard's arrows do (they are the same words in
+    console.steer, gathered into state["joy"]), and the middle levels it again."""
+    import tkinter as tk
+    size, color = 120, "#6d4fd2"
+    pad = tk.Canvas(root, width=size, height=size, bg="#0e0e1c", highlightthickness=0, cursor="hand2")
+    pad.pack(pady=(0, 2))
+    cx = cy = size // 2
+    ring, core_r = size // 2 - 4, 26
+    pad.create_oval(cx - ring, cy - ring, cx + ring, cy + ring, outline=color, width=3)
+    pad.create_oval(cx - core_r, cy - core_r, cx + core_r, cy + core_r, fill=color, outline="")
+    pad.create_text(cx, cy, text="Tilt", fill="white", font=("Consolas", 11, "bold"))
+    for angle, name in ((270, "up"), (0, "right"), (90, "down"), (180, "left")):
+        a = angle * math.pi / 180
+        tip_x, tip_y = cx + (ring - 8) * math.cos(a), cy + (ring - 8) * math.sin(a)
+        b1_x, b1_y = cx + (core_r + 8) * math.cos(a - 0.42), cy + (core_r + 8) * math.sin(a - 0.42)
+        b2_x, b2_y = cx + (core_r + 8) * math.cos(a + 0.42), cy + (core_r + 8) * math.sin(a + 0.42)
+        pad.create_polygon(tip_x, tip_y, b1_x, b1_y, b2_x, b2_y, fill=color, tags=("arrow", name))
+
+    def pad_down(e):
+        dx, dy = e.x - cx, e.y - cy
+        if dx * dx + dy * dy <= core_r * core_r:
+            console.turn = console.pitch = 0.0   # the middle: level again
+            return
+        r = (dx * dx + dy * dy) ** 0.5 or 1
+        ux, uy = dx / r, dy / r
+        state["joy"].clear()
+        if abs(ux) > abs(uy):
+            state["joy"].add("right" if ux > 0 else "left")
+        else:
+            state["joy"].add("down" if uy > 0 else "up")
+
+    pad.bind("<ButtonPress-1>", pad_down)
+    pad.bind("<B1-Motion>", pad_down)
+    pad.bind("<ButtonRelease-1>", lambda e: state["joy"].clear())
+
+
 def play(console, zoom=1.0, record=None):
     """A window to play in. With `record`, what is played is also filmed: every frame, pixel for
     pixel at 2x on a black 1080 square, at exactly sixty frames a second of the game's own time -
@@ -1042,7 +1142,10 @@ def play(console, zoom=1.0, record=None):
 
     film = film_open(record) if record else None
 
-    state = {"turn": 0.0, "pitch": 0.0, "yaw": 0.0, "flat": False, "keys": set(), "quit": False, "photo": None, "last": time.time(), "shot": 0}
+    # A window starts the way the watch spends most of its time: lying on the table. (A
+    # scripted run keeps its upright start - the goldens are keyed to it.)
+    console.flat = True
+    state = {"keys": set(), "joy": set(), "quit": False, "photo": None, "last": time.time(), "shot": 0}
 
     def touch(down):
         def handler(e):
@@ -1053,14 +1156,14 @@ def play(console, zoom=1.0, record=None):
     label.bind("<B1-Motion>", touch(True))
     label.bind("<ButtonRelease-1>", touch(False))
 
+    tilt_pad(root, console, state)
+
     def key_down(e):
         k = e.keysym.lower()
         state["keys"].add(k)
-        if k == "space":
-            state["turn"] = state["pitch"] = 0.0
-        elif k == "f":
-            state["flat"] = not state["flat"]
-        elif k in ("escape", "h"):
+        if k == "f":
+            console.flat = not console.flat
+        elif k == "escape":
             state["quit"] = True
         elif k == "p":
             state["shot"] += 1
@@ -1075,19 +1178,11 @@ def play(console, zoom=1.0, record=None):
         now = time.time()
         dt = 1 / 60 if film else min(0.05, now - state["last"])
         state["last"] = now
-        keys = state["keys"]
-        rate = (25.0 if ("shift_l" in keys or "shift_r" in keys) else 90.0) * dt
-        if "left" in keys: state["turn"] -= rate
-        if "right" in keys: state["turn"] += rate
-        if "up" in keys: state["pitch"] += rate
-        if "down" in keys: state["pitch"] -= rate
-        if "a" in keys: state["yaw"] -= rate   # look left
-        if "d" in keys: state["yaw"] += rate   # look right
-        state["turn"] = max(-180.0, min(180.0, state["turn"]))
-        state["pitch"] = max(-80.0, min(80.0, state["pitch"]))
-        console.yaw = state["yaw"]
-        console.pose(state["turn"], state["pitch"], state["flat"])
-        console.held = BTN_B if "b" in keys else 0
+        keys = state["keys"] | state["joy"]
+        console.steer(keys, dt)
+        # H is the BOOT key: the engine takes it as "home", which for a game ends it.
+        # Space is PWR too, as the landing's keyboard is.
+        console.held = (BTN_B if ("b" in keys or "space" in keys) else 0) | (BTN_A if "h" in keys else 0)
 
         if console.step(dt) or state["quit"]:
             if film:
@@ -1110,8 +1205,8 @@ def play(console, zoom=1.0, record=None):
             img = img.resize((size, size), Image.NEAREST)
         state["photo"] = ImageTk.PhotoImage(img)
         label.configure(image=state["photo"])
-        status.configure(text=f"{'flat' if state['flat'] else 'upright'}   turn {state['turn']:+4.0f}   pitch {state['pitch']:+4.0f}   yaw {state['yaw']:+5.0f}"
-                              "     arrows tilt - A/D look around - space level - F flat - B pwr - P picture - Esc quit")
+        status.configure(text=f"{'flat' if console.flat else 'upright'}   turn {console.turn:+4.0f}   pitch {console.pitch:+4.0f}   yaw {console.yaw:+5.0f}"
+                              "     arrows/pad tilt - A/D look around - space pwr - F flat - H boot - P picture - Esc quit")
         root.after(8, frame)
 
     root.after(0, frame)

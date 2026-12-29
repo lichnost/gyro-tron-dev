@@ -23,7 +23,7 @@ public:
 private:
     // The zones on the list right now: all of them, or one region's.
     void rebuild();
-    void leave(wc::Engine &e);
+    void leave(wc::Engine &e) override;
     void drawRow(wc::Gfx &g, int row, int y);
 
     wc::Game *back_;

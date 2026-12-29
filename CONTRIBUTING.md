@@ -16,7 +16,7 @@ Everything else takes outside PRs:
   it (with `tatref.py` holding the game template and the constraint digest), so a
   workflow change touches one place.
 - `skills/` — the SKILL.md files, with the design skill's `assets/` templates and
-  `references/` guides and the pixellab skills' `pixlab.py` beside them.
+  `references/` guides beside them.
 - The docs at the repo root.
 
 ## The acceptance gate

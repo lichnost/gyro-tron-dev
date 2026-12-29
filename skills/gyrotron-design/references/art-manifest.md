@@ -14,7 +14,7 @@ the targets and the look; the manifest holds the numbers.
 | `canvas`, `centre`, `safe_radius` | the canvas in pixels (233 at scale 2, 155 at scale 3), its centre and the radius inside which content stays |
 | `palette` | 256 hex colours in slot order - the game's own palette, kept equal to the table in the code (`references/art-palette.md`) |
 | `roles` | a name a colour: `{name: hex}`. A colour may carry several names - one hex is the ink of a sprite and the outline of another. This is the vocabulary the prompts and the finishing use |
-| `seed_base` | `{kokon: 6000, pixellab: 8000}` - the two passes' bases, the sheets' offsets added |
+| `seed_base` | `{draft: 6000, render: 8000}` - the two passes' bases, the sheets' offsets added |
 | `field_sheet` | the background the sprites are looked at over (`review`) |
 | `review` | where `review.py` puts each thing over a background: a sheet name at a point, `cycles` a list of points, `strips` likewise, `fx` a point |
 | `sheets` | one entry a sheet (below) |

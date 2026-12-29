@@ -14,9 +14,10 @@ You turn a pitch into the three documents a Gyro-Tron game is then built from - 
 the art concept and the sound concept, written into `games/<id>/docs/` before anything is
 drawn or coded, and the MVP set is drawn from it: a placeholder and a zone sketch for
 every sheet, and the prompt every final picture is generated from. The final art is then
-produced by the art route - `references/art-pass-local.md`, `references/art-pass-render.md`,
-`references/art-palette.md`, `references/art-finish.md` - the local image model, the
-Pixel Lab render pass, the palette and the finishing; the route's tools are `cli.py art
+produced by the art route - `references/art-pass-draft.md`, `references/art-pass-render.md`,
+`references/art-palette.md`, `references/art-finish.md` - the draft pass, the render
+pass, the palette and the finishing, through the generation tools chosen with the user
+at the art source step; the route's tools are `cli.py art
 <tool>` and its rules are `references/art-set.md`. Write to be
 felt: every document describes the experience in words that paint before it fixes the
 numbers - a mood that cannot be pictured has nothing to draw, and the concept art
@@ -52,9 +53,10 @@ gyro-tron-dev checkout.
    to draw from. The Asset prompts section (`references/asset-prompts.md`) registers
    one prompt file per MVP sheet under `docs/art-prompts/`, from
    `assets/art-prompt-template.md` - complete at this stage (the body, the parameters,
-   the seeds, the calls), hand-edited in the file; ART.md never duplicates a prompt
-   text. The sheets' numbers live once in the manifest `docs/art-prompts/sheets.json`
-   (`references/art-manifest.md`).
+   the seeds, the calls as far as their route), hand-edited in the file; the calls'
+   ready-to-send form follows once the art source names the tool, and ART.md never
+   duplicates a prompt text. The sheets' numbers live once in the manifest
+   `docs/art-prompts/sheets.json` (`references/art-manifest.md`).
 4. **Write the sound concept** from `assets/sound-template.md` to
    `games/<id>/docs/SOUND.md`, with `references/sound-design.md`. The character in words
    says how each sound feels - "a dull knock", not "a square blip".
@@ -73,15 +75,25 @@ gyro-tron-dev checkout.
    status as sheets are made.
 8. **Keep the three documents living.** A design change updates the document in the same
    change; a change outside the MVP goes through the **gyrotron-prod** skill.
-9. **Produce the art** when the game is playable and the user says go: the three passes
-   of the art route on the game's prompt files - the local prompt pass
-   (`references/art-pass-local.md`), the render from init
-   (`references/art-pass-render.md`, the **pixellab-render** skill), the palette
+9. **Set the art source** before the route runs, when the game is playable and the
+   user says go: ask the user how the final art will be made. Per pass - the draft
+   pass and the render pass, mixable - the choices are: a generation tool or skill
+   the user names (an installed skill, an MCP tool, a local model, a paid API), or
+   the user's own finished pictures for that pass; a pass may also be skipped. The
+   game can likewise stay on the MVP placeholders and ship without a final set.
+   Record the choice in ART.md's Art source section, then fill the prompt files'
+   call sections in the chosen tools' own form; a named skill is loaded and its own
+   rules govern its calls. The route's shape is the same whatever fills a pass -
+   the manifest, the prompt files, the set folder, the logs, and a person judging
+   every picture. The plugin names no generation tool; the tools live outside it.
+10. **Produce the art**: the passes of the art route on the game's prompt files - the
+   draft pass (`references/art-pass-draft.md`), the render from init
+   (`references/art-pass-render.md`), the palette
    (`references/art-palette.md`) and the finishing (`references/art-finish.md`) - the
    set folder, the budget and the defect-to-remedy table are
    `references/art-set.md`. **Every picture is judged by a person, and approved by the
    user** - a generation is a pick only after an explicit yes.
-10. **Hand over** to the **gyrotron-core** skill, pointing at the game's `docs/` for what
+11. **Hand over** to the **gyrotron-core** skill, pointing at the game's `docs/` for what
     to draw and which sound belongs to which event, and at `art/mvp/` for the set the
     first playable runs on.
 

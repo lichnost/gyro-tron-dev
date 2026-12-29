@@ -60,7 +60,8 @@ python tool from one by hand when the CLI covers it.
    file. A new sheet is added to the manifest, given a placeholder in `draw.py` and a
    prompt file first. What to draw and which tone belongs to which event is in the
    game's `docs/ART.md` and `docs/SOUND.md`; the final art is produced by the
-   **gyrotron-design** skill's art route.
+   **gyrotron-design** skill's art route, with the art source chosen with the user
+   there.
 7. Ship - the **gyrotron-ship** skill owns the end: `cli.py build`, `cli.py validate`,
    optional `cli.py install` and the on-device chain (`gyrotron-hw`) when a watch is
    attached, then a short report.

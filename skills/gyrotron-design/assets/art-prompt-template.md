@@ -14,10 +14,10 @@ pivoting part, a baked sheet, a byte budget).
 | frames | <count> | one row of equal frames |
 | palette | none | no generator takes a forced palette; the finishing puts the pixels on the game's palette |
 | init | <the sketch, a draft, or none> | the picture the call starts from |
-| seed | <seed_base + offset> | the render pass; the local pass has its own line |
-| kokon seed | <number> | the local pass (`references/art-pass-local.md`) |
-| kokon route | <text, the zone sketch, an inpaint> | see `mvp.sketch_route` in the manifest |
-| pixellab seed | <number> | the render pass (`references/art-pass-render.md`); retries add 100 |
+| seed | <seed_base + offset> | the render pass; the draft pass has its own line |
+| draft seed | <number> | the draft pass (`references/art-pass-draft.md`) |
+| draft route | <text, the zone sketch, an inpaint> | see `mvp.sketch_route` in the manifest |
+| render seed | <number> | the render pass (`references/art-pass-render.md`); retries add 100 |
 
 ## Prompt body
 
@@ -31,17 +31,18 @@ becomes, in the words of the sketch's legend.>
 `art/mvp/sketches/<name>.png` - the zone sketch of the MVP set: what zones it has.
 Its legend is `mvp.legend` of this sheet in `sheets.json`.
 
-## Kokon prompt
+## Draft call
 
-The call of the local pass, ready to send: the tool (`generate_image`, `edit_image` of
-the sketch, or `inpaint_image`), the quality, the seed, and the text in a block.
-Iterations are not kept here - they are in the pass's log.
+The call of the draft pass, ready to send in the art source's chosen tool's own
+form: the route (text, the sketch, or an inpaint), the quality, the seed, and the
+text in a block. Iterations are not kept here - they are in the pass's log.
 
     <the text sent to the model>
 
-## Pixellab call
+## Render call
 
-The call of the render pass, ready to send: the command, its frozen parameters
+The call of the render pass, ready to send in the chosen renderer's own form: the
+command, its frozen parameters
 (`references/art-pass-render.md`), the seed, and the retry rule - a retry changes one
 thing, the seed or the strength by 100.
 

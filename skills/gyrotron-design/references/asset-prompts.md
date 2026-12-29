@@ -26,10 +26,10 @@ skeleton is `assets/art-prompt-template.md`; a file has these parts:
 - **Sketch** - the sheet's zone sketch of the MVP set and what zones it has; its
   legend is in the manifest.
 - **A section a pass** - the call, ready to send, named for the pass it belongs to:
-  `## Kokon prompt` (the local pass: the route, the quality, the seed, the text) and
-  `## Pixellab call` (the render pass: the command, its frozen parameters, the seed,
-  the retry rule). A project with a different local model or renderer renames the
-  sections to the tool it uses; the shape stays.
+  `## Draft call` (the draft pass: the route, the quality, the seed, the text) and
+  `## Render call` (the render pass: the command, its frozen parameters, the seed,
+  the retry rule). The tool behind each call is the one the art source chose; the
+  call is written in that tool's own form, and the section names stay the passes'.
 - **Generation log** - one row per run: date, sheet, generator, seed, and which prompt
   fed it (the current body, or a snapshot below).
 - **Prompt snapshots** - the verbatim text of any earlier prompt that generated a
@@ -98,7 +98,7 @@ prompt's Parameters table, the placeholder and the code follow.
 
 The verdict on every generated picture is a person's - the eye scores it, names the
 defects, and the user approves it; nothing is picked without an explicit yes
-(`references/art-pass-local.md` for the draft's five criteria, `references/art-pass-render.md`
+(`references/art-pass-draft.md` for the draft's five criteria, `references/art-pass-render.md`
 for the render). Everything the spec says and the prompt does not carry is a missing
 fact in the prompt, not the reader's fault - a prompt that needs the rest of the
 document has already failed. Every run that keeps a sheet is recorded in the file's

@@ -1,7 +1,7 @@
 # ART: <game name>
 
 The art concept, written before anything is drawn. The art route produces from it alone
-(`references/art-pass-local.md` and on), so it must be enough on its own. All sizes are
+(`references/art-pass-draft.md` and on), so it must be enough on its own. All sizes are
 targets in canvas pixels at the stated scale; the manifest `docs/art-prompts/sheets.json`
 holds them once they are fixed, and the production log at the bottom records actuals.
 
@@ -91,8 +91,9 @@ listed here as a registry - the file is the only copy of a prompt, hand-edited i
 file, never duplicated into ART.md so the two cannot drift. Each file carries the
 Parameters table, the self-contained body (style, palette with hex, canvas, silhouette,
 states, facing, anchor, format, feel - `references/asset-prompts.md`), the sheet's zone
-sketch, the `## Kokon prompt` of the local pass and the `## Pixellab call` of the
-render pass - both ready to send - and a generation log that records every run -
+sketch, the `## Draft call` of the draft pass and the `## Render call` of the
+render pass - both filled in the art source's tools' own form - and a generation log
+that records every run -
 date, sheet, generator, seed and the prompt that actually fed it - and verbatim
 snapshots of any earlier prompt that generated a sheet. Every sheet of the MVP has its
 file complete before the first playable; an object outside the MVP gets no file - its
@@ -125,6 +126,21 @@ round 466x466 AMOLED screen, rendered on the game's internal canvas scale (233x2
 155x155), in this style, with this palette by role, carrying the Feel from the GDD.
 Write it to be felt: the sentences a generator turns into pixels are the same
 sentences that turn a reader's eye into the game.
+
+## Art source
+How the final art is made, chosen with the user before the route runs and never
+assumed. Per pass - the draft pass, the render pass - the tool that fills it: a
+generation tool or skill the user names (an installed skill, an MCP tool, a local
+model, a paid API), the user's own pictures for that pass, or the pass skipped. A
+named skill is loaded and its own rules govern its calls; the route's shape - the
+manifest, the prompt files, the set folder, the logs, the person-judged gates - is
+the same whatever fills a pass. `pending` until the choice is made; a game can stay
+on the MVP placeholders and ship without a final set.
+
+| Pass | Source | Notes |
+|---|---|---|
+| draft | <pending / the tool or skill / user-provided / skipped> | |
+| render | <pending / the tool or skill / user-provided / skipped> | |
 
 ## Production log
 Actual values as sheets are made, next to the targets. The Final prompt column names

@@ -11,18 +11,21 @@ It holds:
 - `generations.json` - every render call: its seed, its job id or usage receipt, its
   cost, the files it saved, the picked ones, the total charged and the two balance
   readings (`cli.py art passlog ... gen`);
-- `kokon-log.json` - every local call: the probes and, per sheet, one record an
+- `draft-log.json` - every draft call: the probes and, per sheet, one record an
   iteration with its prompt, seed, route, eye scores, defects, remedy, verdict and its
   corrective `edits`; every file a record names is referenced by path
   (`cli.py art passlog ... add`);
 - `picks.json` - per sheet the picture the finished sheet is made of;
 - `hand/` - the lint pass's fixes as overlays;
 - `variants/` - every image every render call returned;
-- `init/` - the picked local-pass picture of every sheet on the sheet's canvas;
-- `kokon/` - the local pass: `<sheet>.png` (the picked picture) and `iterations/`
-  (every other state) and `sketches/` (a zone sketch made or corrected during the
-  pass);
+- `init/` - the picked draft-pass picture of every sheet on the sheet's canvas;
+- `draft/` - the draft pass: `<sheet>.png` (the picked picture) and `iterations/`
+  (every other state) and `sketches/` (a zone sketch made or corrected during
+  the pass);
 - `review/` - the acceptance pictures (`cli.py art review`).
+
+Sets made before the passes were named by role keep the generator's name in the
+folder and the log (`kokon/`, `kokon-log.json`); the shape is the same.
 
 The MVP set is not a set folder: it lives beside the sets in `games/<id>/art/mvp/`
 (`draw.py`, `placeholders/`, `sketches/`) and stays after a final set is made - it is
@@ -34,9 +37,20 @@ the first call, with a generation log that fills as calls are made
 (`references/asset-prompts.md`). `generations_charged` equals the difference of the
 two balance readings.
 
+## User-provided sheets
+
+When the art source names the user as the maker of a pass, no generation runs for
+that pass: the user's files land in the set folder as that pass's output. A provided
+draft goes to `init/` for the render pass; a provided finished sheet goes through the
+finishing like any pick (or straight to the set root when it is already on the
+game's palette and geometry). The same gates hold: the eye reviews every provided
+picture, the user approves the pick, `picks.json` records it, and the pass's log
+keeps one record a sheet - the person who made it stands where the seed would.
+The budget counts only the passes that generate.
+
 ## The budget
 
-Counted before the first call: the local calls (3 probes + 4 a sheet), the render cap
+Counted before the first call: the draft calls (3 probes + 4 a sheet), the render cap
 (a number fixed with the user - 40 on the measured set), the retries (one per still, a
 pose and a clip twice per cycle). Stop at the cap and finish with what exists; the
 report names what is missing.

@@ -1,16 +1,16 @@
-"""The two logs of an art set. `add` and `show` keep the log of the local prompt pass (one record a
+"""The two logs of an art set. `add` and `show` keep the log of the draft pass (one record a
 generated picture: the prompt, the seed, the eye scores, the verdict); `gen` appends a call of the
 paid render pass to the set's `generations.json` and keeps its totals.
 
-    python tools/art/passlog.py <kokon-log.json> add --sheet S --iteration N --prompt-file F --seed N
+    python tools/art/passlog.py <draft-log.json> add --sheet S --iteration N --prompt-file F --seed N
         --image P [--aspect A] [--quality fast] [--eye name=score ...]
         [--defects "..."] [--remedy "..."] [--verdict pass|fail] [--pick] [--probe]
-    python tools/art/passlog.py <kokon-log.json> show
+    python tools/art/passlog.py <draft-log.json> show
     python tools/art/passlog.py <generations.json> gen --sheet S --file P [--file P ...] --tool T
         [--canvas WxH] [--seed N] [--job ID] [--cost N] [--init P] [--strength N] [--description "..."]
         [--no-background] [--pick] [--note "..."]
 
-The prompt pass log: {"set", "seed_base", "quality", "probe": [records], "sheets": {sheet:
+The draft pass log: {"set", "seed_base", "quality", "probe": [records], "sheets": {sheet:
 [records]}}; a record has sheet, iteration, seed, aspect, quality, prompt, image, eye, defects,
 remedy, verdict, pick, route, edits (tool, prompt, seed, base, mask, image, result). The verdict is
 the human's: they look at the picture, score the five eye criteria (identity, orientation,

@@ -31,7 +31,7 @@ release loads with a marketplace update:
 /plugin install gyro-tron-dev@gyro-tron-dev
 ```
 
-The eight skills come with it — each one teaches the workflow and names the `cli.py`
+The nine skills come with it — each one teaches the workflow and names the `cli.py`
 command for its step, so nothing is loaded into the model's context until the skill is
 opened.
 
@@ -92,7 +92,7 @@ plugin and its `sdk/` untouched.
 | `cli.py` | The toolkit on the command line (see above) |
 | `toolkit.py`, `tatref.py` | What each command does, and the reference material it serves |
 | `selftest.py` | The self-test — the acceptance gate for a change (see CONTRIBUTING) |
-| `skills/` | `gyrotron-core`, `gyrotron-build-test`, `gyrotron-design`, `gyrotron-prod`, `gyrotron-ship`, `gyrotron-hw`, `gyrotron-playtester`, `gyrotron-reviewer` |
+| `skills/` | `gyrotron-core`, `gyrotron-build-test`, `gyrotron-design`, `gyrotron-prod`, `gyrotron-ship`, `gyrotron-hw`, `gyrotron-playtester`, `gyrotron-reviewer`, `gyrotron-art-two-pass` (with its `scripts/pixlab.py`) |
 
 Every path a command takes or returns is relative to the project, and every result
 names the project and the sdk as absolute paths. In a standalone install the project
@@ -109,9 +109,10 @@ concept as a one-page GDD plus the art and sound documents in `games/<id>/docs/`
 the art route that produces the final set from them. Before the route runs, the skill
 asks the user how the art will be made and records the choice per pass — a
 generation tool or skill the user names, the user's own pictures, or the pass
-skipped; the plugin names no generation tool itself (a Pixel Lab install, for one,
-is a separate pair of skills — `pixellab-render` / `pixellab-touchup`, paid, needs
-`PIXELLAB_TOKEN`). What the route carries whatever fills a pass: a draft pass judged
+skipped; any tool the user names lives outside the plugin. One ready source ships with
+it — `gyrotron-art-two-pass`, a free local Kokon draft pass followed by a paid Pixel
+Lab render (needs a running `kokon-mcp` and `PIXELLAB_TOKEN`). What the route carries
+whatever fills a pass: a draft pass judged
 by a person, a pixel-art render from that picture as init, the widest palette the
 set needs, a classical finishing (`references/art-*.md` carry it).
 `gyrotron-prod` — milestones, the scope check, the readiness check; `gyrotron-ship` —

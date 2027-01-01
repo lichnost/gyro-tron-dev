@@ -85,7 +85,10 @@ gyro-tron-dev checkout.
    call sections in the chosen tools' own form; a named skill is loaded and its own
    rules govern its calls. The route's shape is the same whatever fills a pass -
    the manifest, the prompt files, the set folder, the logs, and a person judging
-   every picture. The plugin names no generation tool; the tools live outside it.
+   every picture. One ready source ships with the plugin: **gyrotron-art-two-pass**, a
+   free local draft (Kokon) followed by a paid Pixel Lab render - offer it when the user
+   has both, and load it when they choose it; any other tool lives outside the plugin
+   and is named by the user.
 10. **Produce the art**: the passes of the art route on the game's prompt files - the
    draft pass (`references/art-pass-draft.md`), the render from init
    (`references/art-pass-render.md`), the palette

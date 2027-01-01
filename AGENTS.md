@@ -19,8 +19,8 @@ the docs).
   where the two roots coincide), and the game folders and `build/` stay there.
   Nothing is copied into the plugin or its `sdk/`, ever.
 - `cli.py`, `toolkit.py`, `tatref.py` and `skills/` are the editable code — the SKILL.md
-  files, plus the design skill's `assets/` templates and `references/` guides;
-  `cli.py` is the tool surface, `toolkit.py` is what each
+  files, plus the design skill's `assets/` templates and `references/` guides and the
+  art-route skill's `pixlab.py`; `cli.py` is the tool surface, `toolkit.py` is what each
   command does, `tatref.py` holds the game template and the constraint digest — a step
   exists in exactly one place. The self-test is the acceptance gate: `python
   selftest.py` after any change there. It runs in a temporary project directory and
